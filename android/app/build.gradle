@@ -1,0 +1,33 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.beyondkino.today"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.beyondkino.today"
+        minSdk 26
+        targetSdk 36
+        versionCode 10
+        versionName "0.7.0"
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs rootProject.file("../web")
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

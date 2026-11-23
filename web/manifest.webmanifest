@@ -1,0 +1,17 @@
+{
+  "name": "Today",
+  "short_name": "Today",
+  "description": "A private, self-hosted task list that stays in sync.",
+  "display": "standalone",
+  "background_color": "#10111a",
+  "theme_color": "#10111a",
+  "start_url": "./",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+services:
+  today:
+    image: today:0.7.0
+    container_name: today
+    restart: unless-stopped
+    ports:
+      - "8094:8080"
+    volumes:
+      - today-data:/data
+
+volumes:
+  today-data:

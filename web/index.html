@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#10111a" />
+    <meta name="description" content="A private, self-hosted task list that stays in sync." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <title>Today</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <section class="auth-screen" id="authScreen" aria-labelledby="authTitle">
+        <div class="auth-card">
+          <div class="app-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" role="presentation">
+              <path d="M18 11h28v42H18z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" />
+              <path d="m25 33 5 5 10-12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M25 19h14M25 48h14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+            </svg>
+          </div>
+          <p class="eyebrow">YOUR PRIVATE TASK LIST</p>
+          <h1 id="authTitle">Today</h1>
+          <p class="auth-copy" id="authCopy">A simple list that follows you between your phone, browser, and server.</p>
+
+          <form id="authForm" novalidate>
+            <label class="field-label" for="serverUrl">Server address</label>
+            <input id="serverUrl" name="serverUrl" autocomplete="url" inputmode="url" placeholder="https://your-server or 100.x.x.x:8094" required />
+
+            <label class="field-label" for="username">Username</label>
+            <input id="username" name="username" autocomplete="username" autocapitalize="none" placeholder="Your username" required />
+
+            <label class="field-label" for="password">Password</label>
+            <div class="password-field">
+              <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required />
+              <button class="icon-button small" type="button" id="passwordToggle" aria-label="Show password" title="Show password">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+              </button>
+            </div>
+
+            <button class="primary-button" id="signInButton" type="submit">Sign in</button>
+            <button class="secondary-button local-only-button" id="useLocalButton" type="button">Use on this device</button>
+            <p class="local-only-hint" id="localOnlyHint">No server or account needed. Tasks stay on this phone until you connect a server.</p>
+            <button class="text-button hidden" id="createAccountButton" type="button">Create the first account</button>
+            <button class="text-button hidden" id="backToLocalButton" type="button">Back to local tasks</button>
+            <p class="form-message" id="authMessage" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+
+      <main class="task-screen hidden" id="taskScreen">
+        <div class="desktop-workspace">
+          <aside class="desktop-sidebar desktop-sidebar-left" aria-label="Browse tasks">
+            <section class="desktop-panel desktop-browse-panel">
+              <p class="eyebrow">WORKSPACE</p>
+              <h2>Browse</h2>
+              <button class="desktop-filter-button active" id="desktopAllTasksButton" type="button">
+                <span>All tasks</span><span class="desktop-filter-count" id="desktopAllTaskCount">0</span>
+              </button>
+              <button class="desktop-filter-button" id="desktopUncategorizedButton" type="button">
+                <span>Uncategorized</span><span class="desktop-filter-count" id="desktopUncategorizedCount">0</span>
+              </button>
+              <div class="desktop-category-list" id="desktopCategoryList"></div>
+              <button class="desktop-panel-link" id="desktopManageCategoriesButton" type="button">Manage categories</button>
+            </section>
+
+            <section class="desktop-panel desktop-calendar-panel" aria-labelledby="desktopCalendarTitle">
+              <div class="desktop-calendar-heading">
+                <div>
+                  <p class="eyebrow">SCHEDULE</p>
+                  <h2 id="desktopCalendarTitle">Calendar</h2>
+                </div>
+                <div class="desktop-calendar-controls">
+                  <button class="desktop-calendar-nav" id="desktopCalendarPrevious" type="button" aria-label="Previous month">‹</button>
+                  <button class="desktop-calendar-nav" id="desktopCalendarNext" type="button" aria-label="Next month">›</button>
+                </div>
+              </div>
+              <p class="desktop-calendar-month" id="desktopCalendarMonth">October 2026</p>
+              <div class="desktop-calendar-weekdays" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+              <div class="desktop-calendar-grid" id="desktopCalendarGrid"></div>
+            </section>
+          </aside>
+
+          <div class="task-mobile-column">
+        <header class="top-bar">
+          <div>
+            <p class="eyebrow" id="dateLine">TODAY</p>
+            <h1>Tasks</h1>
+          </div>
+          <div class="top-actions">
+            <button class="sync-indicator" id="syncButton" type="button" title="Sync now" aria-label="Sync now">
+              <span class="sync-dot" id="syncDot"></span>
+              <span id="syncLabel">Synced</span>
+            </button>
+            <button class="icon-button" id="settingsButton" type="button" aria-label="Appearance settings" title="Appearance settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.25 2.25-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56v.09h-3.16v-.09a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.25-2.25.06-.06A1.7 1.7 0 0 0 6.6 15a1.7 1.7 0 0 0-1.56-1.03h-.09v-3.16h.09A1.7 1.7 0 0 0 6.6 9.78a1.7 1.7 0 0 0-.34-1.88L6.2 7.84l2.25-2.25.06.06a1.7 1.7 0 0 0 1.88.34 1.7 1.7 0 0 0 1.03-1.56v-.09h3.16v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.25 2.25-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.56 1.03h.09v3.16h-.09A1.7 1.7 0 0 0 19.4 15Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="icon-button plus-button" id="newTaskButton" type="button" aria-label="Add a task" title="Add a task">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="task-filter-banner hidden" id="taskFilterBanner" aria-live="polite">
+          <span id="taskFilterText"></span>
+          <button class="task-filter-clear" id="taskFilterClearButton" type="button">Clear</button>
+        </div>
+
+        <section class="time-progress hidden" id="timeProgress" aria-live="polite">
+          <div class="time-progress-copy"><strong>Today’s plan</strong><span id="timeProgressLabel">0 min of 8 hr planned</span></div>
+          <div class="time-progress-track"><span id="timeProgressFill"></span></div>
+        </section>
+
+        <section class="task-section" id="todaySection">
+          <div class="section-heading">
+            <div>
+              <h2>Today</h2>
+              <p id="todaySubtitle">Due today or placed here for today</p>
+            </div>
+            <span class="count-badge" id="todayCount">0</span>
+          </div>
+          <div class="task-list" id="todayList"></div>
+          <p class="empty-state" id="todayEmpty">Nothing is due today. Long-press any task to put it here.</p>
+        </section>
+
+        <section class="task-section" id="allSection">
+          <div class="section-heading">
+            <div>
+              <h2>All tasks</h2>
+              <p>Everything else, right where you left it</p>
+            </div>
+            <span class="count-badge" id="allCount">0</span>
+          </div>
+          <div class="task-list" id="allList"></div>
+          <p class="empty-state" id="allEmpty">Your list is clear. Add a task when something comes up.</p>
+        </section>
+
+        <section class="task-section completed-section hidden" id="completedSection">
+          <button class="completed-heading" type="button" id="completedToggle" aria-expanded="false">
+            <span><span class="completed-arrow">›</span> Completed</span>
+            <span class="count-badge" id="completedCount">0</span>
+          </button>
+          <div class="task-list hidden" id="completedList"></div>
+        </section>
+          </div>
+
+          <aside class="desktop-sidebar desktop-sidebar-right" aria-label="Task controls">
+            <section class="desktop-panel desktop-sync-panel">
+              <p class="eyebrow">SYNC</p>
+              <h2 id="desktopSyncTitle">On this device</h2>
+              <p class="desktop-panel-copy" id="desktopSyncCopy">Connect your server whenever you are ready.</p>
+              <button class="secondary-button desktop-panel-button" id="desktopSyncButton" type="button">Connect server</button>
+            </section>
+
+            <section class="desktop-panel desktop-actions-panel">
+              <p class="eyebrow">KEEP IT SIMPLE</p>
+              <button class="desktop-action-button" id="desktopSettingsButton" type="button"><span>Settings</span><span>›</span></button>
+              <button class="desktop-action-button" id="desktopBackupsButton" type="button"><span>Backups</span><span>›</span></button>
+              <button class="desktop-action-button" id="desktopDeletedTasksButton" type="button"><span>Recently deleted</span><span class="desktop-action-detail" id="desktopDeletedTaskCount">0</span></button>
+            </section>
+
+            <section class="desktop-panel desktop-time-panel hidden" id="desktopTimePanel">
+              <p class="eyebrow">TODAY'S PLAN</p>
+              <h2 id="desktopTimeTitle">0 min planned</h2>
+              <p class="desktop-panel-copy" id="desktopTimeCopy">Time Management is on.</p>
+              <div class="desktop-time-track"><span id="desktopTimeFill"></span></div>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <div class="modal-layer hidden" id="taskModal" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+      <div class="modal-card task-modal-card">
+        <div class="time-estimate-row hidden" id="timeEstimateRow">
+          <div class="range-label"><label class="setting-label" for="timeEstimate">Estimated time</label><output id="timeEstimateLabel">No estimate</output></div>
+          <input class="range-input" id="timeEstimate" type="range" min="0" max="7" step="1" value="0" />
+        </div>
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow" id="taskModeLabel">NEW TASK</p>
+            <h2 id="taskModalTitle">What needs doing?</h2>
+          </div>
+          <button class="icon-button" data-close="taskModal" type="button" aria-label="Close task editor">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <form id="taskForm">
+          <label class="field-label" for="taskTitle">Task</label>
+          <textarea id="taskTitle" name="taskTitle" rows="5" placeholder="Write as much as you need. Press Enter for a list." required></textarea>
+
+          <label class="field-label" for="taskDescription">Description <span class="optional-label">Optional</span></label>
+          <textarea class="task-description-input" id="taskDescription" name="taskDescription" rows="3" placeholder="Add context, links, or anything useful."></textarea>
+
+          <section class="task-subtask-editor" aria-labelledby="taskSubtasksLabel">
+            <div class="subtask-editor-heading">
+              <label class="field-label" id="taskSubtasksLabel" for="newSubtaskTitle">Sub-tasks <span class="optional-label">Optional</span></label>
+              <span class="subtask-editor-copy">Separate checklist items</span>
+            </div>
+            <div class="subtask-editor-list" id="taskSubtaskList"></div>
+            <div class="subtask-add-row">
+              <input id="newSubtaskTitle" type="text" maxlength="500" placeholder="Add a sub-task" />
+              <button class="subtask-add-button" id="addSubtaskButton" type="button" aria-label="Add sub-task" title="Add sub-task">+</button>
+            </div>
+          </section>
+
+          <div class="task-property-row">
+            <button class="secondary-button category-select-button" id="taskCategoryButton" type="button">
+              <span class="task-category-icon" id="taskCategoryIcon" aria-hidden="true">+</span>
+              <span class="task-category-label" id="taskCategoryLabel">No category</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+
+          <div class="due-toggle-row">
+            <label class="switch-label" for="dueEnabled">
+              <input id="dueEnabled" type="checkbox" />
+              <span class="switch-track"><span></span></span>
+              <span>Set a due date</span>
+            </label>
+          </div>
+
+          <div class="due-controls hidden" id="dueControls">
+            <label class="field-label" for="dueDate">Due date</label>
+            <input id="dueDate" type="date" />
+            <button class="secondary-button recurrence-button" id="recurrenceButton" type="button">
+              <span id="recurrenceSummary">Does not repeat</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+
+          <div class="modal-footer">
+            <button class="text-button danger hidden" id="deleteTaskButton" type="button">Delete task</button>
+            <span class="modal-footer-spacer"></span>
+            <button class="secondary-button" data-close="taskModal" type="button">Cancel</button>
+            <button class="primary-button compact" type="submit">Save task</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="recurrenceModal" role="dialog" aria-modal="true" aria-labelledby="recurrenceModalTitle">
+      <div class="modal-card compact-modal">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">SCHEDULE</p>
+            <h2 id="recurrenceModalTitle">Repeat this task</h2>
+          </div>
+          <button class="icon-button" data-close="recurrenceModal" type="button" aria-label="Close recurrence settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="choice-list" id="recurrenceChoices">
+          <label class="choice-row"><input type="radio" name="recurrence" value="none" checked /><span><strong>Does not repeat</strong><small>One task, one time</small></span></label>
+          <label class="choice-row"><input type="radio" name="recurrence" value="daily" /><span><strong>Daily</strong><small>A new task appears after the current one is completed</small></span></label>
+          <label class="choice-row"><input type="radio" name="recurrence" value="weekly" /><span><strong>Weekly</strong><small>Choose the days of the week</small></span></label>
+          <label class="choice-row"><input type="radio" name="recurrence" value="monthly" /><span><strong>Monthly</strong><small>Choose a date or a weekday pattern</small></span></label>
+          <label class="choice-row"><input type="radio" name="recurrence" value="yearly" /><span><strong>Yearly</strong><small>Choose the month and day</small></span></label>
+        </div>
+        <div class="recurrence-interval hidden" id="recurrenceIntervalRow">
+          <span>Repeat every</span>
+          <label class="interval-control" for="recurrenceInterval">
+            <input id="recurrenceInterval" type="number" min="1" max="365" inputmode="numeric" value="1" />
+            <span id="recurrenceIntervalUnit">day</span>
+          </label>
+        </div>
+        <div class="recurrence-rule hidden" id="weeklyRecurrenceRow">
+          <p class="setting-copy">Repeat on</p>
+          <div class="weekday-choice-grid" id="weeklyDayChoices">
+            <button type="button" data-weekday="0" aria-pressed="false">Sun</button>
+            <button type="button" data-weekday="1" aria-pressed="false">Mon</button>
+            <button type="button" data-weekday="2" aria-pressed="false">Tue</button>
+            <button type="button" data-weekday="3" aria-pressed="false">Wed</button>
+            <button type="button" data-weekday="4" aria-pressed="false">Thu</button>
+            <button type="button" data-weekday="5" aria-pressed="false">Fri</button>
+            <button type="button" data-weekday="6" aria-pressed="false">Sat</button>
+          </div>
+        </div>
+        <div class="recurrence-rule hidden" id="monthlyRecurrenceRow">
+          <label class="field-label" for="monthlyRecurrenceMode">Monthly pattern</label>
+          <select id="monthlyRecurrenceMode">
+            <option value="day">Day of the month</option>
+            <option value="ordinal">Weekday pattern</option>
+          </select>
+          <div class="recurrence-inline-control" id="monthlyDayRow">
+            <span>On day</span>
+            <label class="interval-control" for="monthlyDay">
+              <input id="monthlyDay" type="number" min="1" max="31" inputmode="numeric" value="1" />
+              <span>of the month</span>
+            </label>
+          </div>
+          <div class="monthly-ordinal-control hidden" id="monthlyOrdinalRow">
+            <select id="monthlyOrdinal" aria-label="Week position">
+              <option value="1">First</option>
+              <option value="2">Second</option>
+              <option value="3">Third</option>
+              <option value="4">Fourth</option>
+              <option value="-1">Last</option>
+            </select>
+            <select id="monthlyWeekday" aria-label="Weekday">
+              <option value="0">Sunday</option>
+              <option value="1">Monday</option>
+              <option value="2">Tuesday</option>
+              <option value="3">Wednesday</option>
+              <option value="4">Thursday</option>
+              <option value="5">Friday</option>
+              <option value="6">Saturday</option>
+            </select>
+          </div>
+        </div>
+        <div class="recurrence-rule hidden" id="yearlyRecurrenceRow">
+          <label class="field-label" for="yearlyRecurrenceDate">Month and day</label>
+          <input id="yearlyRecurrenceDate" type="date" />
+          <p class="setting-copy">The year is ignored. This task repeats on that month and day.</p>
+        </div>
+        <div class="modal-footer right">
+          <button class="primary-button compact" id="saveRecurrenceButton" type="button">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-card settings-modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">YOUR VIEW</p>
+            <h2 id="settingsModalTitle">Appearance</h2>
+          </div>
+          <button class="icon-button" data-close="settingsModal" type="button" aria-label="Close appearance settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="setting-group">
+          <label class="setting-label">Color</label>
+          <div class="color-options" id="colorOptions">
+            <button class="color-swatch" data-color="#37c785" style="--swatch:#37c785" aria-label="Checkmark green"></button>
+            <button class="color-swatch" data-color="#7c8cff" style="--swatch:#7c8cff" aria-label="Indigo"></button>
+            <button class="color-swatch" data-color="#21b984" style="--swatch:#21b984" aria-label="Green"></button>
+            <button class="color-swatch" data-color="#e76f51" style="--swatch:#e76f51" aria-label="Coral"></button>
+            <button class="color-swatch" data-color="#e6a817" style="--swatch:#e6a817" aria-label="Gold"></button>
+            <button class="color-swatch" data-color="#d867aa" style="--swatch:#d867aa" aria-label="Pink"></button>
+            <label class="color-picker" title="Custom color"><input id="customColor" type="color" value="#37c785" /><span>+</span></label>
+          </div>
+        </div>
+        <div class="setting-group">
+          <label class="setting-label">Theme</label>
+          <div class="segmented-control" id="themeControl">
+            <button data-theme-choice="dark" type="button">Dark</button>
+            <button data-theme-choice="light" type="button">Light</button>
+            <button data-theme-choice="system" type="button">System</button>
+          </div>
+        </div>
+        <div class="setting-group">
+          <label class="setting-label">Task shape</label>
+          <div class="segmented-control" id="shapeControl">
+            <button data-shape-choice="pill" type="button">Pill</button>
+            <button data-shape-choice="card" type="button">Card</button>
+            <button data-shape-choice="list" type="button">List</button>
+          </div>
+        </div>
+        <div class="setting-group card-corner-setting hidden" id="cardCornerControl">
+          <div class="range-label"><label class="setting-label" for="cardCornerRadius">Card corner roundness</label><output id="cardCornerValue">14 px</output></div>
+          <input class="range-input" id="cardCornerRadius" type="range" min="0" max="28" value="14" />
+        </div>
+        <div class="setting-group">
+          <div class="range-label"><label class="setting-label" for="surfaceOpacity">Task opacity</label><output id="opacityValue">92%</output></div>
+          <input class="range-input" id="surfaceOpacity" type="range" min="0" max="100" value="92" />
+        </div>
+        <div class="appearance-preview-stack">
+          <div class="preview-cluster-heading hidden" id="previewClusterHeading">
+            <span class="preview-cluster-icon" aria-hidden="true">●</span>
+            <span>Category</span>
+            <span class="preview-cluster-count" id="previewClusterCount">3</span>
+            <span class="preview-cluster-add" aria-hidden="true">+</span>
+          </div>
+          <div class="appearance-preview" id="appearancePreview">
+            <span class="preview-marker-column" id="previewMarkerColumn">
+              <span class="preview-category-icon" id="previewCategoryIcon">●</span>
+              <span class="preview-time hidden" id="previewIconTime">1 hr</span>
+            </span>
+            <span class="preview-copy">
+              <strong>Task preview</strong>
+              <span class="preview-time hidden" id="previewTitleTime">1 hr</span>
+              <span class="preview-description" id="previewDescription">Optional task description</span>
+              <span class="preview-subtasks" id="previewSubtasks"><span><i></i>Sub-task</span></span>
+              <span class="preview-meta" id="previewMeta"><span class="preview-tag category-preview-tag" id="previewCategoryTag">Category</span><span class="preview-tag today-preview-tag" id="previewTodayTag">Due today</span></span>
+            </span>
+            <span class="preview-more" aria-hidden="true">⋮</span>
+            <span class="preview-completion-column">
+              <span class="preview-circle"></span>
+              <span class="preview-time hidden" id="previewCheckTime">1 hr</span>
+            </span>
+          </div>
+        </div>
+        <div class="setting-group view-options-setting">
+          <label class="switch-label settings-switch" for="compactMode">
+            <input id="compactMode" type="checkbox" />
+            <span class="switch-track"><span></span></span>
+            <span>Compact task rows</span>
+          </label>
+          <label class="switch-label settings-switch" for="showDescriptions">
+            <input id="showDescriptions" type="checkbox" checked />
+            <span class="switch-track"><span></span></span>
+            <span>Show task descriptions</span>
+          </label>
+          <label class="switch-label settings-switch" for="showSubtasks">
+            <input id="showSubtasks" type="checkbox" checked />
+            <span class="switch-track"><span></span></span>
+            <span>Show sub-tasks on task list</span>
+          </label>
+          <label class="switch-label settings-switch" for="showTodayTags">
+            <input id="showTodayTags" type="checkbox" checked />
+            <span class="switch-track"><span></span></span>
+            <span>Show “Due today” and “In Today” tags</span>
+          </label>
+          <label class="switch-label settings-switch" for="showCategoryTags">
+            <input id="showCategoryTags" type="checkbox" checked />
+            <span class="switch-track"><span></span></span>
+            <span>Show category tags</span>
+          </label>
+        </div>
+        <div class="setting-group categories-setting">
+          <div class="range-label"><label class="setting-label">Categories</label><output id="categoryCount">0</output></div>
+          <p class="setting-copy">Give a task a color and icon, then keep matching tasks together when you want to.</p>
+          <button class="secondary-button settings-connect-button" id="manageCategoriesButton" type="button">Manage categories</button>
+          <label class="switch-label settings-switch" for="groupCategories">
+            <input id="groupCategories" type="checkbox" />
+            <span class="switch-track"><span></span></span>
+            <span>Cluster tasks by category</span>
+          </label>
+          <label class="switch-label settings-switch" for="showCategoryIcons">
+            <input id="showCategoryIcons" type="checkbox" checked />
+            <span class="switch-track"><span></span></span>
+            <span>Show category icons on tasks</span>
+          </label>
+          <label class="switch-label settings-switch" for="showCategoryCounts">
+            <input id="showCategoryCounts" type="checkbox" checked />
+            <span class="switch-track"><span></span></span>
+            <span>Show task count in category headers</span>
+          </label>
+        </div>
+        <div class="setting-group time-management-setting">
+          <label class="switch-label settings-switch" for="timeManagementEnabled">
+            <input id="timeManagementEnabled" type="checkbox" />
+            <span class="switch-track"><span></span></span>
+            <span>Time Management</span>
+          </label>
+          <div class="time-target-control hidden" id="timeTargetControl">
+            <label class="field-label" for="dailyTimeTargetHours">Daily work target</label>
+            <div class="hour-input-row"><input id="dailyTimeTargetHours" type="number" min="1" max="24" step="0.5" inputmode="decimal" value="8" /><span>hours</span></div>
+            <p class="setting-copy">Your Today section shows how much planned time fits into this limit.</p>
+            <label class="field-label" for="timeEstimatePosition">Show each estimate</label>
+            <select id="timeEstimatePosition">
+              <option value="check">Under the completion circle</option>
+              <option value="title">Under the task title</option>
+              <option value="icon">Under the category icon</option>
+              <option value="hidden">Hide estimates</option>
+            </select>
+          </div>
+        </div>
+        <div class="setting-group backups-setting">
+          <label class="setting-label" for="backupFrequency">CSV backups</label>
+          <select id="backupFrequency">
+            <option value="off">Off</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+          <p class="setting-copy">Backups stay on this device in local mode. When connected, new backups are also copied to your server.</p>
+          <div class="settings-button-row">
+            <button class="secondary-button" id="createBackupButton" type="button">Back up now</button>
+            <button class="secondary-button" id="manageBackupsButton" type="button">Export backups</button>
+          </div>
+          <input id="importTasksInput" class="hidden" type="file" accept=".csv,text/csv,application/csv,text/comma-separated-values,application/vnd.ms-excel" />
+          <button class="text-button backup-import-button" id="importTasksButton" type="button">Import tasks from CSV</button>
+        </div>
+        <div class="setting-group deleted-setting">
+          <div class="range-label"><label class="setting-label">Recently deleted</label><output id="deletedTaskCount">0</output></div>
+          <p class="setting-copy">Restore a deleted task from this device or after it syncs.</p>
+          <button class="secondary-button settings-connect-button" id="manageDeletedTasksButton" type="button">Restore deleted tasks</button>
+        </div>
+        <div class="setting-group sync-setting">
+          <label class="setting-label">Sync</label>
+          <p class="setting-copy" id="syncSettingsCopy">Stored only on this device.</p>
+          <button class="secondary-button settings-connect-button" id="connectServerButton" type="button">Connect your server</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="taskCategoryModal" role="dialog" aria-modal="true" aria-labelledby="taskCategoryModalTitle">
+      <div class="modal-card compact-modal">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">TASK CATEGORY</p>
+            <h2 id="taskCategoryModalTitle">Choose a category</h2>
+          </div>
+          <button class="icon-button" data-close="taskCategoryModal" type="button" aria-label="Close category picker">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <label class="visually-hidden" for="categorySearch">Search categories</label>
+        <input class="category-search" id="categorySearch" type="search" autocomplete="off" placeholder="Search categories" />
+        <div class="category-choice-list" id="taskCategoryChoices"></div>
+        <button class="secondary-button full-width category-manage-from-task" id="manageCategoriesFromTaskButton" type="button">Manage categories</button>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="categoriesModal" role="dialog" aria-modal="true" aria-labelledby="categoriesModalTitle">
+      <div class="modal-card categories-modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">TASK CATEGORIES</p>
+            <h2 id="categoriesModalTitle">Your categories</h2>
+          </div>
+          <button class="icon-button" data-close="categoriesModal" type="button" aria-label="Close categories">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <p class="category-manager-copy">Categories are shared with your server when you connect it.</p>
+        <div class="category-list" id="categoryList"></div>
+        <button class="secondary-button full-width" id="addCategoryButton" type="button">Add a category</button>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="categoryEditorModal" role="dialog" aria-modal="true" aria-labelledby="categoryEditorTitle">
+      <div class="modal-card category-editor-modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow" id="categoryEditorMode">NEW CATEGORY</p>
+            <h2 id="categoryEditorTitle">Make it recognizable</h2>
+          </div>
+          <button class="icon-button" data-close="categoryEditorModal" type="button" aria-label="Close category editor">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <form id="categoryForm">
+          <div class="category-editor-preview">
+            <span class="category-preview-icon" id="categoryIconPreview" aria-hidden="true"></span>
+            <span id="categoryPreviewName">New category</span>
+          </div>
+
+          <label class="field-label" for="categoryName">Name</label>
+          <input id="categoryName" type="text" maxlength="40" autocomplete="off" placeholder="Work, home, errands..." required />
+
+          <label class="field-label">Color</label>
+          <div class="category-color-row">
+            <div class="category-color-options" id="categoryColorOptions">
+              <button type="button" data-category-color="#37c785" style="--swatch:#37c785" aria-label="Checkmark green"></button>
+              <button type="button" data-category-color="#7c8cff" style="--swatch:#7c8cff" aria-label="Indigo"></button>
+              <button type="button" data-category-color="#21b984" style="--swatch:#21b984" aria-label="Green"></button>
+              <button type="button" data-category-color="#e76f51" style="--swatch:#e76f51" aria-label="Coral"></button>
+              <button type="button" data-category-color="#e6a817" style="--swatch:#e6a817" aria-label="Gold"></button>
+              <button type="button" data-category-color="#d867aa" style="--swatch:#d867aa" aria-label="Pink"></button>
+              <button type="button" data-category-color="#45a7d9" style="--swatch:#45a7d9" aria-label="Blue"></button>
+            </div>
+            <label class="category-custom-color" title="Custom color"><input id="categoryColor" type="color" value="#37c785" /><span>+</span></label>
+            <input id="categoryColorHex" class="category-color-hex" type="text" inputmode="text" maxlength="7" value="#37c785" aria-label="Custom category color" />
+          </div>
+
+          <label class="field-label">Icon</label>
+          <div class="segmented-control icon-mode-control" id="categoryIconMode">
+            <button type="button" data-icon-mode="preset">Preset</button>
+            <button type="button" data-icon-mode="drawing">Draw</button>
+            <button type="button" data-icon-mode="image">Image</button>
+          </div>
+          <div class="category-icon-panel" id="categoryPresetPanel">
+            <div class="preset-icon-grid" id="presetIconGrid"></div>
+          </div>
+          <div class="category-icon-panel hidden" id="categoryDrawingPanel">
+            <div class="drawing-canvas-wrap"><canvas id="categoryDrawCanvas" width="320" height="320" aria-label="Draw a category icon"></canvas></div>
+            <div class="drawing-toolbar">
+              <label>Line <input id="categoryDrawWidth" type="range" min="2" max="20" value="9" /></label>
+              <button class="secondary-button compact-draw-button" id="categoryDrawUndoButton" type="button">Undo</button>
+              <button class="secondary-button compact-draw-button" id="categoryDrawRedoButton" type="button">Redo</button>
+              <button class="secondary-button compact-draw-button" id="categoryDrawEraserButton" type="button" aria-pressed="false">Eraser</button>
+              <button class="text-button" id="categoryDrawClearButton" type="button">Clear</button>
+            </div>
+            <p class="drawing-note">Draw edge to edge. The saved icon keeps the full canvas.</p>
+          </div>
+          <div class="category-icon-panel hidden" id="categoryImagePanel">
+            <p class="category-manager-copy">Choose an image. It is resized on this device before it is saved and synced.</p>
+            <input id="categoryIconUpload" class="hidden" type="file" accept="image/*" />
+            <button class="secondary-button full-width" id="categoryUploadButton" type="button">Choose image</button>
+          </div>
+
+          <div class="modal-footer">
+            <button class="text-button danger hidden" id="deleteCategoryButton" type="button">Delete category</button>
+            <button class="text-button hidden" id="archiveCategoryButton" type="button">Archive category</button>
+            <span class="modal-footer-spacer"></span>
+            <button class="secondary-button" data-close="categoryEditorModal" type="button">Cancel</button>
+            <button class="primary-button compact" type="submit">Save category</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="completeModal" role="dialog" aria-modal="true" aria-labelledby="completeModalTitle">
+      <div class="modal-card compact-modal confirm-modal">
+        <div class="confirm-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.2 4.2L19 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h2 id="completeModalTitle">Complete this task?</h2>
+        <p id="completeModalTask"></p>
+        <div class="modal-footer center">
+          <button class="secondary-button" data-close="completeModal" type="button">Not yet</button>
+          <button class="primary-button compact" id="confirmCompleteButton" type="button">Complete</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-layer sheet-layer hidden" id="actionSheet" role="dialog" aria-modal="true" aria-labelledby="actionSheetTitle">
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <p class="eyebrow">TASK ACTIONS</p>
+        <h2 id="actionSheetTitle">Task</h2>
+        <button class="sheet-action" id="sheetTodayButton" type="button"><span class="sheet-action-icon">☀</span><span id="sheetTodayText">Add to Today</span></button>
+        <button class="sheet-action" id="sheetEditButton" type="button"><span class="sheet-action-icon">✎</span>Edit task</button>
+        <button class="sheet-action" id="sheetCalendarButton" type="button"><span class="sheet-action-icon">▣</span><span id="sheetCalendarText">Add to Google Calendar</span></button>
+        <button class="sheet-action danger" id="sheetDeleteButton" type="button"><span class="sheet-action-icon">⌫</span>Delete task</button>
+        <button class="secondary-button full-width" data-close="actionSheet" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="backupsModal" role="dialog" aria-modal="true" aria-labelledby="backupsModalTitle">
+      <div class="modal-card compact-modal">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">CSV BACKUPS</p>
+            <h2 id="backupsModalTitle">Export a backup</h2>
+          </div>
+          <button class="icon-button" data-close="backupsModal" type="button" aria-label="Close backups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </div>
+        <p class="category-manager-copy">Choose any saved CSV to export. Server backups only appear after you connect your server.</p>
+        <div class="backup-list" id="backupList"></div>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="deletedTasksModal" role="dialog" aria-modal="true" aria-labelledby="deletedTasksModalTitle">
+      <div class="modal-card compact-modal">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">RECENTLY DELETED</p>
+            <h2 id="deletedTasksModalTitle">Restore a task</h2>
+          </div>
+          <button class="icon-button" data-close="deletedTasksModal" type="button" aria-label="Close deleted tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </div>
+        <p class="category-manager-copy">Restoring creates a newer version of the task. It does not overwrite another task.</p>
+        <div class="backup-list" id="deletedTaskList"></div>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+    <div class="confetti-field" id="confettiField" aria-hidden="true"></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

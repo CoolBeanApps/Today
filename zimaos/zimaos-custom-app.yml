@@ -1,0 +1,30 @@
+services:
+  today:
+    image: today:0.7.0
+    container_name: today
+    restart: unless-stopped
+    ports:
+      - "8094:8080"
+    volumes:
+      - today-data:/data
+
+volumes:
+  today-data:
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: today
+  author: Today
+  developer: Today
+  category: Utilities
+  description:
+    en_us: A private, self-hosted task list that syncs with the Today Android app.
+  tagline:
+    en_us: Your simple shared task list.
+  title:
+    en_us: Today
+  index: /
+  port_map: "8094"
+  scheme: http
