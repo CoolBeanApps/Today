@@ -1,6 +1,6 @@
 {
   "name": "today-self-hosted",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "A deliberately simple, self-hosted task app for Android, desktop, and the web.",

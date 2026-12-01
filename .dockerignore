@@ -1,0 +1,16 @@
+.git
+.env
+.env.*
+data
+today-data.json
+backups
+dist
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+.gradle
+android
+tests
+README.md

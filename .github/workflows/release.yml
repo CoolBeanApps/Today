@@ -1,0 +1,75 @@
+name: Release Today
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TODAY_KEYSTORE_PATH: ${{ runner.temp }}/today-release.p12
+      TODAY_KEYSTORE_PASSWORD: ${{ secrets.TODAY_KEYSTORE_PASSWORD }}
+      TODAY_KEY_PASSWORD: ${{ secrets.TODAY_KEY_PASSWORD }}
+      TODAY_KEYSTORE_BASE64: ${{ secrets.TODAY_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Restore the private Android signing key
+        run: |
+          test -n "$TODAY_KEYSTORE_BASE64"
+          test -n "$TODAY_KEYSTORE_PASSWORD"
+          test -n "$TODAY_KEY_PASSWORD"
+          printf '%s' "$TODAY_KEYSTORE_BASE64" | base64 --decode > "$TODAY_KEYSTORE_PATH"
+
+      - name: Test the server
+        run: npm test
+
+      - name: Build the signed Android release
+        run: ./gradlew :app:assembleRelease
+        working-directory: android
+
+      - name: Assemble release files
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION_CODE="$(sed -n 's/.*versionCode \([0-9][0-9]*\).*/\1/p' android/app/build.gradle | head -1)"
+          test -n "$VERSION_CODE"
+          mkdir -p dist/Today-ZimaOS
+          cp "android/app/build/outputs/apk/release/app-release.apk" "dist/Today-v${VERSION}.apk"
+          tar -czf "dist/Today-ZimaOS/Today-v${VERSION}-portainer-build-context.tar.gz" Dockerfile package.json server web
+          cp zimaos/docker-compose-build.yml "dist/Today-ZimaOS/docker-compose-build.yml"
+          sed "s/today:0\\.8\\.0/today:${VERSION}/g" zimaos/zimaos-custom-app.yml > "dist/Today-ZimaOS/zimaos-custom-app.yml"
+          sed "s/today:0\\.8\\.0/today:${VERSION}/g" zimaos/portainer-stack.yml > "dist/Today-ZimaOS/portainer-stack.yml"
+          sed \
+            -e "s/Today-v0\\.8\\.0/Today-v${VERSION}/g" \
+            -e "s/today:0\\.8\\.0/today:${VERSION}/g" \
+            zimaos/README.md > "dist/Today-ZimaOS/README.md"
+          (cd dist && zip -r "Today-v${VERSION}-zimaos-package.zip" Today-ZimaOS)
+          zip -r "dist/Today-v${VERSION}-source.zip" . \
+            -x ".git/*" "dist/*" "android/.gradle/*" "android/build/*" "android/app/build/*" "*.jks" "*.keystore" "*.p12"
+          cat > "dist/today-update.json" <<EOF
+          {
+            "versionCode": ${VERSION_CODE},
+            "versionName": "${VERSION}",
+            "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Today-v${VERSION}.apk",
+            "zimaosPackageUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Today-v${VERSION}-zimaos-package.zip"
+          }
+          EOF
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes

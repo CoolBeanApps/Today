@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
@@ -41,6 +41,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   timeEstimatePosition: "check",
   backupFrequency: "off",
   backupLastCreatedAt: 0,
+  syncConflictPolicy: "latest",
+  updateManifestUrl: "",
   categories: [],
   updatedAt: 0,
 });
@@ -287,6 +289,16 @@ function cleanSettings(raw, fallback = DEFAULT_SETTINGS) {
   const timeEstimatePosition = ["check", "title", "icon", "hidden"].includes(raw?.timeEstimatePosition)
     ? raw.timeEstimatePosition
     : base.timeEstimatePosition;
+  const syncConflictPolicy = ["latest", "ask", "preserve"].includes(raw?.syncConflictPolicy)
+    ? raw.syncConflictPolicy
+    : base.syncConflictPolicy;
+  let updateManifestUrl = "";
+  try {
+    const candidate = new URL(safeString(raw?.updateManifestUrl ?? base.updateManifestUrl, 2000));
+    updateManifestUrl = candidate.protocol === "https:" ? candidate.toString() : "";
+  } catch {
+    updateManifestUrl = "";
+  }
   return {
     accent,
     theme,
@@ -310,6 +322,8 @@ function cleanSettings(raw, fallback = DEFAULT_SETTINGS) {
     timeEstimatePosition,
     backupFrequency,
     backupLastCreatedAt: Math.max(0, Number(raw?.backupLastCreatedAt) || 0),
+    syncConflictPolicy,
+    updateManifestUrl,
     categories: Array.isArray(raw?.categories) ? cleanCategories(raw.categories) : cleanCategories(base.categories),
     updatedAt: normalizeTimestamp(raw?.updatedAt, base.updatedAt || 0),
   };
@@ -334,7 +348,7 @@ function cleanRecurrence(raw) {
       .map(Number)
       .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))]
       .sort((left, right) => left - right);
-    const anchorDate = /^d{4}-d{2}-d{2}$/.test(raw?.anchorDate || "") ? raw.anchorDate : null;
+    const anchorDate = /^\d{4}-\d{2}-\d{2}$/.test(raw?.anchorDate || "") ? raw.anchorDate : null;
     return { frequency, interval, weekdays, anchorDate };
   }
   if (frequency === "monthly") {
@@ -390,6 +404,7 @@ function cleanTask(raw, userId) {
   }
 
   const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(raw?.dueDate || "") ? raw.dueDate : null;
+  const repeatNextDate = /^\d{4}-\d{2}-\d{2}$/.test(raw?.repeatNextDate || "") ? raw.repeatNextDate : null;
   const manualTodayFor = /^\d{4}-\d{2}-\d{2}$/.test(raw?.manualTodayFor || "") ? raw.manualTodayFor : null;
   const createdAt = normalizeTimestamp(raw?.createdAt);
   const updatedAt = normalizeTimestamp(raw?.updatedAt);
@@ -404,6 +419,7 @@ function cleanTask(raw, userId) {
     description: safeString(raw?.description, 200000).trim(),
     subtasks: cleanSubtasks(raw?.subtasks),
     dueDate,
+    repeatNextDate,
     categoryId,
     manualTodayFor,
     recurrence: cleanRecurrence(raw?.recurrence),
@@ -446,6 +462,45 @@ function syncPayload(user) {
     settings: cleanSettings(user.settings),
     serverTime: now(),
   };
+}
+
+function comparableTask(task) {
+  if (!task) return null;
+  return {
+    title: task.title,
+    description: task.description,
+    subtasks: task.subtasks,
+    dueDate: task.dueDate,
+    repeatNextDate: task.repeatNextDate,
+    categoryId: task.categoryId,
+    manualTodayFor: task.manualTodayFor,
+    recurrence: task.recurrence,
+    estimatedMinutes: task.estimatedMinutes,
+    completedAt: task.completedAt,
+  };
+}
+
+function tasksMatch(left, right) {
+  return JSON.stringify(comparableTask(left)) === JSON.stringify(comparableTask(right));
+}
+
+function preservedCopy(task, userId) {
+  const digest = createHash("sha256")
+    .update(`${userId}|${task.id}|${task.updatedAt}|${JSON.stringify(comparableTask(task))}`)
+    .digest("hex")
+    .slice(0, 32);
+  return cleanTask({
+    ...task,
+    id: `tsk_${digest}`,
+    title: `[Recovered copy] ${task.title}`,
+  }, userId);
+}
+
+function preserveTaskVersion(task, userId) {
+  const copy = preservedCopy(task, userId);
+  if (!copy || database.tasks[copy.id] || database.tombstones[copy.id]) return false;
+  database.tasks[copy.id] = copy;
+  return true;
 }
 
 function cleanBackupMetadata(raw) {
@@ -578,6 +633,7 @@ function signIn(req, res, payload) {
 function sync(req, res, user, payload) {
   const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
   const tombstones = Array.isArray(payload.tombstones) ? payload.tombstones : [];
+  const preserveEveryVersion = payload?.conflictPolicy === "preserve";
   let changed = false;
 
   for (const rawTask of tasks.slice(0, 5000)) {
@@ -588,9 +644,32 @@ function sync(req, res, user, payload) {
 
     const currentTask = database.tasks[task.id];
     const currentTombstone = database.tombstones[task.id];
-    const deletionIsNewer = currentTombstone && currentTombstone.updatedAt >= task.updatedAt;
-    if (deletionIsNewer || (currentTask && currentTask.userId !== user.id)) {
+    if ((currentTask && currentTask.userId !== user.id) || (currentTombstone && currentTombstone.userId !== user.id)) {
       continue;
+    }
+
+    if (preserveEveryVersion && currentTask && !tasksMatch(currentTask, task)) {
+      if (task.updatedAt >= currentTask.updatedAt) {
+        changed = preserveTaskVersion(currentTask, user.id) || changed;
+        database.tasks[task.id] = task;
+      } else {
+        changed = preserveTaskVersion(task, user.id) || changed;
+      }
+      if (currentTombstone) delete database.tombstones[task.id];
+      changed = true;
+      continue;
+    }
+
+    if (currentTombstone) {
+      if (preserveEveryVersion) {
+        // A task contains more recoverable information than a delete marker, so the
+        // keep-every-version policy restores it instead of allowing a remote delete to win.
+        database.tasks[task.id] = task;
+        delete database.tombstones[task.id];
+        changed = true;
+        continue;
+      }
+      if (currentTombstone.updatedAt >= task.updatedAt) continue;
     }
 
     if (!currentTask || task.updatedAt >= currentTask.updatedAt) {
@@ -613,6 +692,11 @@ function sync(req, res, user, payload) {
       continue;
     }
     if (currentTombstone && currentTombstone.userId !== user.id) {
+      continue;
+    }
+    if (preserveEveryVersion && currentTask) {
+      // In this mode, a deletion cannot erase a task that another device still has.
+      // The regular Recently deleted list remains available when every copy is deleted.
       continue;
     }
     if (currentTombstone && currentTombstone.updatedAt > updatedAt) {
@@ -692,6 +776,10 @@ const server = createServer(async (req, res) => {
 
       if (pathname === "/api/me" && req.method === "GET") {
         return json(res, 200, { user: publicUser(user) });
+      }
+
+      if (pathname === "/api/snapshot" && req.method === "GET") {
+        return json(res, 200, syncPayload(user));
       }
 
       if (pathname === "/api/sync" && req.method === "POST") {

@@ -1,0 +1,24 @@
+# Runtime state: this file contains accounts, password hashes, sessions, task data,
+# backups, and the server signing secret. It must never be committed.
+data/
+today-data.json
+backups/
+
+# Local environment values and Android signing material.
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+android/local.properties
+
+# Generated build output and local tool state.
+dist/
+node_modules/
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/

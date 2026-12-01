@@ -10,8 +10,8 @@ android {
         applicationId "com.beyondkino.today"
         minSdk 26
         targetSdk 36
-        versionCode 10
-        versionName "0.7.0"
+        versionCode 11
+        versionName "0.8.0"
     }
 
     sourceSets {
@@ -20,9 +20,31 @@ android {
         }
     }
 
+    def releaseKeystore = System.getenv("TODAY_KEYSTORE_PATH")
+    def releaseStorePassword = System.getenv("TODAY_KEYSTORE_PASSWORD")
+    def releaseKeyPassword = System.getenv("TODAY_KEY_PASSWORD")
+    signingConfigs {
+        release {
+            if (releaseKeystore && releaseStorePassword && releaseKeyPassword) {
+                storeFile file(releaseKeystore)
+                storePassword releaseStorePassword
+                keyAlias "today-release"
+                keyPassword releaseKeyPassword
+                storeType "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            // Local debug builds still work without a private key. Set the three TODAY_*
+            // environment variables for every APK you intend to distribute as an update.
+            if (releaseKeystore && releaseStorePassword && releaseKeyPassword) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
         }
     }
 

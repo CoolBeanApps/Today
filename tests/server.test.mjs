@@ -120,4 +120,37 @@ test("self-hosted server creates an account and syncs latest tasks", async (t) =
   assert.equal(finalSync.body.settings.surfaceOpacity, 0);
   assert.equal(finalSync.body.settings.groupCategories, true);
   assert.deepEqual(finalSync.body.settings.categories, [category]);
+
+  const snapshot = await request("/api/snapshot", {
+    headers: { "Authorization": `Bearer ${token}` },
+  });
+  assert.equal(snapshot.response.status, 200);
+  assert.equal(snapshot.body.tasks[0].title, "Newer version wins");
+
+  const preserveIncoming = { ...newer, title: "Phone version to preserve", updatedAt: 500 };
+  const preserveSync = await request("/api/sync", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      tasks: [preserveIncoming],
+      tombstones: [],
+      settings: setup.body.settings,
+      conflictPolicy: "preserve",
+    }),
+  });
+  assert.equal(preserveSync.body.tasks.find((candidate) => candidate.id === task.id)?.title, "Phone version to preserve");
+  assert.ok(preserveSync.body.tasks.some((candidate) => candidate.title === "[Recovered copy] Newer version wins"));
+
+  const deletionAttempt = { id: task.id, updatedAt: 600, snapshot: preserveIncoming };
+  const preserveDeletion = await request("/api/sync", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      tasks: [],
+      tombstones: [deletionAttempt],
+      settings: setup.body.settings,
+      conflictPolicy: "preserve",
+    }),
+  });
+  assert.ok(preserveDeletion.body.tasks.some((candidate) => candidate.id === task.id));
 });

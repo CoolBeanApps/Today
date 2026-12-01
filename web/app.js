@@ -2,6 +2,8 @@
   "use strict";
 
   const STORAGE_KEY = "today.selfhosted.v1";
+  const APP_VERSION_CODE = 11;
+  const APP_VERSION_NAME = "0.8.0";
   const MAX_CATEGORIES = 24;
   const MAX_BACKUPS = 12;
   const MAX_LOCAL_BACKUP_BYTES = 2 * 1024 * 1024;
@@ -57,6 +59,8 @@
     timeEstimatePosition: "check",
     backupFrequency: "off",
     backupLastCreatedAt: 0,
+    syncConflictPolicy: "latest",
+    updateManifestUrl: "",
     updatedAt: 0,
   };
 
@@ -136,6 +140,8 @@
     dueEnabled: $("#dueEnabled"),
     dueControls: $("#dueControls"),
     dueDate: $("#dueDate"),
+    repeatEnabled: $("#repeatEnabled"),
+    repeatControls: $("#repeatControls"),
     recurrenceButton: $("#recurrenceButton"),
     recurrenceSummary: $("#recurrenceSummary"),
     deleteTaskButton: $("#deleteTaskButton"),
@@ -206,6 +212,22 @@
     manageDeletedTasksButton: $("#manageDeletedTasksButton"),
     syncSettingsCopy: $("#syncSettingsCopy"),
     connectServerButton: $("#connectServerButton"),
+    syncConflictPolicy: $("#syncConflictPolicy"),
+    syncConflictCopy: $("#syncConflictCopy"),
+    resolveSyncConflictsButton: $("#resolveSyncConflictsButton"),
+    updateManifestUrl: $("#updateManifestUrl"),
+    updateStatus: $("#updateStatus"),
+    checkUpdatesButton: $("#checkUpdatesButton"),
+    downloadAppUpdateButton: $("#downloadAppUpdateButton"),
+    downloadServerUpdateButton: $("#downloadServerUpdateButton"),
+    syncConflictModal: $("#syncConflictModal"),
+    syncConflictProgress: $("#syncConflictProgress"),
+    syncConflictTaskTitle: $("#syncConflictTaskTitle"),
+    syncConflictKind: $("#syncConflictKind"),
+    syncConflictLocal: $("#syncConflictLocal"),
+    syncConflictServer: $("#syncConflictServer"),
+    useServerConflictButton: $("#useServerConflictButton"),
+    useLocalConflictButton: $("#useLocalConflictButton"),
     categoriesModal: $("#categoriesModal"),
     categoryList: $("#categoryList"),
     addCategoryButton: $("#addCategoryButton"),
@@ -286,6 +308,9 @@
   let activeDueDateFilter = "";
   let calendarMonthCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let syncStatus = { mode: "local", label: "On this device" };
+  let pendingSyncConflicts = null;
+  let availableUpdate = null;
+  let updateStatusMessage = "";
 
   function localDayKey(date = new Date()) {
     const year = date.getFullYear();
@@ -390,6 +415,17 @@
     return sortCategories([...categories.values()]);
   }
 
+  function normalizeUpdateManifestUrl(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    try {
+      const url = new URL(raw);
+      return url.protocol === "https:" ? url.toString() : "";
+    } catch {
+      return "";
+    }
+  }
+
   function normalizeSettings(value = {}) {
     const accent = normalizeColor(value.accent, DEFAULT_SETTINGS.accent);
     const theme = ["dark", "light", "system"].includes(value.theme) ? value.theme : DEFAULT_SETTINGS.theme;
@@ -403,6 +439,9 @@
     const timeEstimatePosition = ["check", "title", "icon", "hidden"].includes(value.timeEstimatePosition)
       ? value.timeEstimatePosition
       : DEFAULT_SETTINGS.timeEstimatePosition;
+    const syncConflictPolicy = ["latest", "ask", "preserve"].includes(value.syncConflictPolicy)
+      ? value.syncConflictPolicy
+      : DEFAULT_SETTINGS.syncConflictPolicy;
     return {
       accent,
       theme,
@@ -427,6 +466,8 @@
       timeEstimatePosition,
       backupFrequency,
       backupLastCreatedAt: Math.max(0, Number(value.backupLastCreatedAt) || 0),
+      syncConflictPolicy,
+      updateManifestUrl: normalizeUpdateManifestUrl(value.updateManifestUrl),
       updatedAt: Number(value.updatedAt) || 0,
     };
   }
@@ -624,6 +665,53 @@
     return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   }
 
+  function syncConflictPolicyDescription(policy = state.settings.syncConflictPolicy) {
+    if (policy === "ask") return "When the same task differs, review one change at a time before anything is overwritten.";
+    if (policy === "preserve") return "Different versions stay available. A conflicting task becomes a clearly labeled recovered copy instead of being discarded.";
+    return "The newest saved change replaces an older version of the same task.";
+  }
+
+  function externalHttpsUrl(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    try {
+      const url = new URL(raw);
+      return url.protocol === "https:" ? url.toString() : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function renderUpdateControls() {
+    const manifestUrl = state.settings.updateManifestUrl;
+    const manifest = availableUpdate;
+    const versionCode = Number(manifest?.versionCode);
+    const appUrl = externalHttpsUrl(manifest?.apkUrl);
+    const serverUrl = externalHttpsUrl(manifest?.zimaosPackageUrl);
+    const appUpdateAvailable = Number.isFinite(versionCode) && versionCode > APP_VERSION_CODE && Boolean(appUrl);
+    const serverUpdateAvailable = Boolean(serverUrl) && Number.isFinite(versionCode) && versionCode >= APP_VERSION_CODE;
+
+    elements.downloadAppUpdateButton.classList.toggle("hidden", !appUpdateAvailable);
+    elements.downloadServerUpdateButton.classList.toggle("hidden", !serverUpdateAvailable);
+    elements.downloadAppUpdateButton.textContent = appUpdateAvailable ? `Update to ${manifest.versionName || `v${versionCode}`}` : "Update phone";
+
+    if (!manifestUrl) {
+      elements.updateStatus.textContent = "No GitHub release manifest is configured.";
+      return;
+    }
+    if (updateStatusMessage) {
+      elements.updateStatus.textContent = updateStatusMessage;
+      return;
+    }
+    if (manifest) {
+      elements.updateStatus.textContent = appUpdateAvailable
+        ? `Today ${manifest.versionName || `v${versionCode}`} is ready to download.`
+        : `This device is already on Today ${APP_VERSION_NAME}.`;
+      return;
+    }
+    elements.updateStatus.textContent = "Ready to check this GitHub release feed.";
+  }
+
   function updateSettingsControls() {
     const settings = state.settings;
     elements.customColor.value = settings.accent;
@@ -665,6 +753,11 @@
     elements.dailyTimeTargetHours.value = String(settings.dailyTimeTargetMinutes / 60);
     elements.timeEstimatePosition.value = settings.timeEstimatePosition;
     elements.backupFrequency.value = settings.backupFrequency;
+    elements.syncConflictPolicy.value = settings.syncConflictPolicy;
+    elements.syncConflictCopy.textContent = syncConflictPolicyDescription(settings.syncConflictPolicy);
+    elements.resolveSyncConflictsButton.classList.toggle("hidden", !pendingSyncConflicts?.conflicts?.length);
+    elements.updateManifestUrl.value = settings.updateManifestUrl;
+    renderUpdateControls();
     elements.deletedTaskCount.textContent = String(deletedTaskRecords().length);
     const local = isLocalMode();
     elements.syncSettingsCopy.textContent = local
@@ -1253,6 +1346,12 @@
     return /^\d{4}-\d{2}-\d{2}$/.test(value || "");
   }
 
+  function taskScheduleDate(task) {
+    if (validDayKey(task?.dueDate)) return task.dueDate;
+    if (validDayKey(task?.repeatNextDate)) return task.repeatNextDate;
+    return null;
+  }
+
   function normalizeCustomRecurrenceDates(value) {
     if (!Array.isArray(value)) return [];
     return [...new Set(value.filter(validDayKey))].sort().slice(0, MAX_CUSTOM_RECURRENCE_DATES);
@@ -1383,18 +1482,20 @@
     const today = localDayKey();
     if (task.dueDate === today) return "Due today";
     if (task.dueDate) return `Due ${formatDate(task.dueDate)}`;
+    if (task.repeatNextDate === today) return "Scheduled today";
+    if (task.repeatNextDate && task.repeatNextDate < today) return "Scheduled earlier";
     if (task.manualTodayFor === today) return "In Today";
     return "";
   }
 
   function isInToday(task) {
     const today = localDayKey();
-    return task.dueDate === today || task.manualTodayFor === today;
+    return task.dueDate === today || task.manualTodayFor === today || Boolean(task.repeatNextDate && task.repeatNextDate <= today);
   }
 
   function sortTasks(left, right) {
-    const leftDue = left.dueDate || "9999-12-31";
-    const rightDue = right.dueDate || "9999-12-31";
+    const leftDue = taskScheduleDate(left) || "9999-12-31";
+    const rightDue = taskScheduleDate(right) || "9999-12-31";
     if (leftDue !== rightDue) return leftDue.localeCompare(rightDue);
     return left.createdAt - right.createdAt;
   }
@@ -1712,7 +1813,7 @@
   function taskMatchesActiveFilters(task) {
     if (activeCategoryFilterId === "__uncategorized__" && getCategory(task.categoryId)) return false;
     if (activeCategoryFilterId && activeCategoryFilterId !== "__uncategorized__" && task.categoryId !== activeCategoryFilterId) return false;
-    if (activeDueDateFilter && task.dueDate !== activeDueDateFilter) return false;
+    if (activeDueDateFilter && taskScheduleDate(task) !== activeDueDateFilter) return false;
     return true;
   }
 
@@ -1785,8 +1886,9 @@
 
     const dueCounts = new Map();
     incompleteTasks.forEach((task) => {
-      if (!task.dueDate) return;
-      dueCounts.set(task.dueDate, (dueCounts.get(task.dueDate) || 0) + 1);
+      const scheduleDate = taskScheduleDate(task);
+      if (!scheduleDate) return;
+      dueCounts.set(scheduleDate, (dueCounts.get(scheduleDate) || 0) + 1);
     });
 
     const fragment = document.createDocumentFragment();
@@ -1826,11 +1928,12 @@
   function renderDesktopSyncPanel() {
     const local = isLocalMode();
     const syncing = syncStatus.mode === "syncing";
+    const reviewing = syncStatus.mode === "review";
     elements.desktopSyncTitle.textContent = local ? "On this device" : syncStatus.label;
     elements.desktopSyncCopy.textContent = local
       ? "Connect your server whenever you are ready to keep this list in sync."
       : `Connected to ${serverLabel(state.serverUrl)}. Changes save here first, then sync automatically.`;
-    elements.desktopSyncButton.textContent = local ? "Connect server" : syncing ? "Syncing…" : "Sync now";
+    elements.desktopSyncButton.textContent = local ? "Connect server" : reviewing ? "Review changes" : syncing ? "Syncing…" : "Sync now";
     elements.desktopSyncButton.disabled = false;
     elements.desktopDeletedTaskCount.textContent = String(deletedTaskRecords().length);
   }
@@ -1892,6 +1995,19 @@
 
   function setDueControlsVisible() {
     elements.dueControls.classList.toggle("hidden", !elements.dueEnabled.checked);
+  }
+
+  function setRepeatControlsVisible() {
+    elements.repeatControls.classList.toggle("hidden", !elements.repeatEnabled.checked);
+    elements.recurrenceSummary.textContent = elements.repeatEnabled.checked
+      ? (recurrenceDraft ? recurrenceText(recurrenceDraft) : "Choose a repeat schedule")
+      : "Choose a repeat schedule";
+  }
+
+  function scheduleSourceDate() {
+    if (elements.dueEnabled.checked && validDayKey(elements.dueDate.value)) return elements.dueDate.value;
+    const existingRepeatDate = state.tasks[editingTaskId]?.repeatNextDate;
+    return validDayKey(existingRepeatDate) ? existingRepeatDate : localDayKey();
   }
 
   function dayParts(dayKey) {
@@ -1995,10 +2111,11 @@
     updateTimeEstimateControl();
     elements.dueEnabled.checked = Boolean(task?.dueDate);
     elements.dueDate.value = task?.dueDate || localDayKey();
+    elements.repeatEnabled.checked = Boolean(recurrenceDraft);
     elements.deleteTaskButton.classList.toggle("hidden", !task);
-    elements.recurrenceSummary.textContent = recurrenceText(recurrenceDraft);
     updateTaskCategoryControl();
     setDueControlsVisible();
+    setRepeatControlsVisible();
     openModal(elements.taskModal);
     window.setTimeout(() => {
       elements.taskModal.querySelector(".task-modal-card")?.scrollTo({ top: 0, behavior: "auto" });
@@ -2010,7 +2127,7 @@
     const selectedFrequency = ["daily", "weekly", "monthly", "yearly"].includes(recurrenceDraft?.frequency)
       ? recurrenceDraft.frequency
       : "none";
-    const sourceDate = validDayKey(elements.dueDate.value) ? elements.dueDate.value : localDayKey();
+    const sourceDate = scheduleSourceDate();
     const parts = dayParts(sourceDate);
     $$("input[name='recurrence']").forEach((input) => {
       input.checked = input.value === selectedFrequency;
@@ -2086,7 +2203,7 @@
         frequency,
         interval,
         weekdays,
-        anchorDate: validDayKey(elements.dueDate.value) ? elements.dueDate.value : localDayKey(),
+        anchorDate: scheduleSourceDate(),
       };
     }
     if (frequency === "monthly") {
@@ -2113,6 +2230,7 @@
 
   function createOrUpdateTask(event) {
     event.preventDefault();
+    if (elements.newSubtaskTitle.value.trim()) addSubtaskDraft();
     const title = elements.taskTitle.value.trim();
     if (!title) {
       elements.taskTitle.focus();
@@ -2127,8 +2245,17 @@
       return;
     }
 
+    const hasRepeat = elements.repeatEnabled.checked;
+    const recurrence = hasRepeat ? cloneRecurrence(recurrenceDraft) : null;
+    if (hasRepeat && !recurrence) {
+      toast("Choose how this task repeats.");
+      openRecurrenceModal();
+      return;
+    }
+
     const existing = editingTaskId ? state.tasks[editingTaskId] : null;
     const timestamp = now();
+    const today = localDayKey();
     const task = {
       id: existing?.id || makeId(),
       title,
@@ -2136,8 +2263,13 @@
       subtasks: cloneSubtasks(subtaskDraft),
       dueDate,
       categoryId: getCategory(taskCategoryDraftId) ? taskCategoryDraftId : null,
-      manualTodayFor: existing?.manualTodayFor || null,
-      recurrence: hasDueDate ? cloneRecurrence(recurrenceDraft) : null,
+      // A due-dated task is useful in today's working list immediately, even when the
+      // deadline itself is later. The pin naturally expires after the current day.
+      manualTodayFor: dueDate ? today : existing?.manualTodayFor || null,
+      recurrence,
+      repeatNextDate: recurrence && !dueDate
+        ? (validDayKey(existing?.repeatNextDate) ? existing.repeatNextDate : today)
+        : null,
       estimatedMinutes: state.settings.timeManagementEnabled ? timeEstimateMinutes() : existing?.estimatedMinutes || null,
       createdAt: existing?.createdAt || timestamp,
       updatedAt: timestamp,
@@ -2255,18 +2387,20 @@
     task.completedAt = timestamp;
     task.updatedAt = timestamp;
 
-    if (task.recurrence?.frequency && task.dueDate) {
-      const nextDueDate = nextOccurrence(task.dueDate, task.recurrence);
-      if (nextDueDate) {
+    if (task.recurrence?.frequency) {
+      const currentOccurrence = taskScheduleDate(task) || localDayKey();
+      const nextOccurrenceDate = nextOccurrence(currentOccurrence, task.recurrence);
+      if (nextOccurrenceDate) {
         const next = {
           id: makeId(),
           title: task.title,
           description: task.description || "",
           subtasks: cloneSubtasks(task.subtasks).map((subtask) => ({ ...subtask, completedAt: null })),
-          dueDate: nextDueDate,
+          dueDate: task.dueDate ? nextOccurrenceDate : null,
           categoryId: task.categoryId || null,
           manualTodayFor: null,
           recurrence: cloneRecurrence(task.recurrence),
+          repeatNextDate: task.dueDate ? null : nextOccurrenceDate,
           estimatedMinutes: task.estimatedMinutes || null,
           createdAt: timestamp,
           updatedAt: timestamp,
@@ -2298,6 +2432,9 @@
     } else if (task.dueDate === today) {
       elements.sheetTodayButton.disabled = true;
       elements.sheetTodayText.textContent = "Due today";
+    } else if (task.repeatNextDate && task.repeatNextDate <= today) {
+      elements.sheetTodayButton.disabled = true;
+      elements.sheetTodayText.textContent = "Scheduled today";
     } else {
       elements.sheetTodayButton.disabled = false;
       elements.sheetTodayText.textContent = "Add to Today";
@@ -2478,7 +2615,7 @@
   function createTaskCsv() {
     const headers = [
       "id", "title", "description", "category_name", "category_color", "due_date", "manual_today_for",
-      "recurrence", "subtasks_json", "estimated_minutes", "completed_at", "created_at", "updated_at",
+      "repeat_next_date", "recurrence", "subtasks_json", "estimated_minutes", "completed_at", "created_at", "updated_at",
     ];
     const rows = Object.values(state.tasks)
       .filter((task) => task && !state.tombstones[task.id])
@@ -2493,6 +2630,7 @@
           category?.color || "",
           task.dueDate || "",
           task.manualTodayFor || "",
+          task.repeatNextDate || "",
           task.recurrence ? JSON.stringify(task.recurrence) : "",
           task.subtasks?.length ? JSON.stringify(cloneSubtasks(task.subtasks)) : "",
           task.estimatedMinutes || "",
@@ -2760,6 +2898,7 @@
           : makeId();
         const dueDate = validDayKey(column(row, "due_date")) ? column(row, "due_date") : null;
         const manualTodayFor = validDayKey(column(row, "manual_today_for")) ? column(row, "manual_today_for") : null;
+        const importedRepeatDate = validDayKey(column(row, "repeat_next_date")) ? column(row, "repeat_next_date") : null;
         const completedAt = Number(column(row, "completed_at"));
         const estimatedMinutes = Number(column(row, "estimated_minutes"));
         state.tasks[id] = {
@@ -2769,7 +2908,8 @@
           categoryId: category?.id || null,
           dueDate,
           manualTodayFor,
-          recurrence: dueDate ? recurrence : null,
+          recurrence,
+          repeatNextDate: recurrence && !dueDate ? (importedRepeatDate || localDayKey()) : null,
           subtasks,
           estimatedMinutes: TIME_ESTIMATE_OPTIONS.includes(estimatedMinutes) ? estimatedMinutes : null,
           createdAt: timestamp + offset,
@@ -2877,31 +3017,253 @@
     renderTasks();
   }
 
+  function copyTaskForClient(task) {
+    if (!task || typeof task !== "object") return null;
+    const { userId, ...copy } = task;
+    return {
+      ...copy,
+      subtasks: cloneSubtasks(copy.subtasks),
+      recurrence: cloneRecurrence(copy.recurrence),
+      dueDate: validDayKey(copy.dueDate) ? copy.dueDate : null,
+      repeatNextDate: validDayKey(copy.repeatNextDate) ? copy.repeatNextDate : null,
+      manualTodayFor: validDayKey(copy.manualTodayFor) ? copy.manualTodayFor : null,
+    };
+  }
+
+  function copyTombstoneForClient(tombstone) {
+    if (!tombstone || typeof tombstone !== "object") return null;
+    const { userId, ...copy } = tombstone;
+    const snapshot = copyTaskForClient(copy.snapshot);
+    return { ...copy, ...(snapshot ? { snapshot } : {}) };
+  }
+
+  function localSyncRecord(taskId) {
+    const task = state.tasks[taskId];
+    const tombstone = state.tombstones[taskId];
+    if (task && (!tombstone || recordTimestamp(task) > recordTimestamp(tombstone))) {
+      return { kind: "task", value: copyTaskForClient(task) };
+    }
+    if (tombstone) return { kind: "deleted", value: copyTombstoneForClient(tombstone) };
+    return { kind: "missing", value: null };
+  }
+
+  function snapshotSyncRecords(payload) {
+    const tasks = Object.fromEntries((Array.isArray(payload?.tasks) ? payload.tasks : [])
+      .filter((task) => task?.id)
+      .map((task) => [task.id, copyTaskForClient(task)]));
+    const tombstones = Object.fromEntries((Array.isArray(payload?.tombstones) ? payload.tombstones : [])
+      .filter((tombstone) => tombstone?.id)
+      .map((tombstone) => [tombstone.id, copyTombstoneForClient(tombstone)]));
+
+    return (taskId) => {
+      const task = tasks[taskId];
+      const tombstone = tombstones[taskId];
+      if (task && (!tombstone || recordTimestamp(task) > recordTimestamp(tombstone))) {
+        return { kind: "task", value: task };
+      }
+      if (tombstone) return { kind: "deleted", value: tombstone };
+      return { kind: "missing", value: null };
+    };
+  }
+
+  function comparableTask(task) {
+    if (!task) return null;
+    return {
+      title: String(task.title || ""),
+      description: String(task.description || ""),
+      subtasks: cloneSubtasks(task.subtasks),
+      dueDate: validDayKey(task.dueDate) ? task.dueDate : null,
+      repeatNextDate: validDayKey(task.repeatNextDate) ? task.repeatNextDate : null,
+      categoryId: typeof task.categoryId === "string" ? task.categoryId : null,
+      manualTodayFor: validDayKey(task.manualTodayFor) ? task.manualTodayFor : null,
+      recurrence: cloneRecurrence(task.recurrence),
+      estimatedMinutes: TIME_ESTIMATE_OPTIONS.includes(task.estimatedMinutes) ? task.estimatedMinutes : null,
+      completedAt: Number(task.completedAt) || null,
+    };
+  }
+
+  function syncRecordsMatch(left, right) {
+    if (left.kind !== right.kind) return false;
+    if (left.kind === "missing") return true;
+    if (left.kind === "task") return JSON.stringify(comparableTask(left.value)) === JSON.stringify(comparableTask(right.value));
+    const leftSnapshot = comparableTask(left.value?.snapshot);
+    const rightSnapshot = comparableTask(right.value?.snapshot);
+    return JSON.stringify(leftSnapshot) === JSON.stringify(rightSnapshot);
+  }
+
+  function syncRecordTitle(record) {
+    if (record.kind === "task") return record.value?.title?.split("\n")[0] || "Untitled task";
+    if (record.kind === "deleted") return record.value?.snapshot?.title?.split("\n")[0] || "Deleted task";
+    return "No task saved";
+  }
+
+  function syncRecordSummary(record) {
+    if (record.kind === "missing") return "No matching task is saved here.";
+    if (record.kind === "deleted") {
+      const name = record.value?.snapshot?.title?.split("\n")[0];
+      return name ? `Deleted task: ${name}` : "This task was deleted.";
+    }
+    const task = record.value;
+    const details = [
+      task.description || "No description.",
+      task.dueDate ? `Due ${formatDate(task.dueDate)}` : "No due date.",
+      task.repeatNextDate ? `Next scheduled ${formatDate(task.repeatNextDate)}` : "",
+      task.recurrence ? recurrenceText(task.recurrence) : "",
+    ].filter(Boolean);
+    return details.join(" · ");
+  }
+
+  function syncConflictKind(local, remote) {
+    if (local.kind === "missing") return "Only the server has a version of this task.";
+    if (remote.kind === "missing") return "Only this device has a version of this task.";
+    if (local.kind === "deleted" || remote.kind === "deleted") return "One copy was deleted while the other changed or remained.";
+    return "This task changed differently on this device and the server.";
+  }
+
+  function collectSyncConflicts(snapshot) {
+    const remoteRecord = snapshotSyncRecords(snapshot);
+    const ids = new Set([
+      ...Object.keys(state.tasks),
+      ...Object.keys(state.tombstones),
+      ...(Array.isArray(snapshot?.tasks) ? snapshot.tasks.map((task) => task.id) : []),
+      ...(Array.isArray(snapshot?.tombstones) ? snapshot.tombstones.map((tombstone) => tombstone.id) : []),
+    ].filter(Boolean));
+
+    return [...ids].sort().map((id) => {
+      const local = localSyncRecord(id);
+      const remote = remoteRecord(id);
+      return {
+        id,
+        local,
+        remote,
+        title: syncRecordTitle(local.kind !== "missing" ? local : remote),
+        kind: syncConflictKind(local, remote),
+      };
+    }).filter((conflict) => !syncRecordsMatch(conflict.local, conflict.remote));
+  }
+
+  function renderPendingSyncConflict() {
+    const session = pendingSyncConflicts;
+    const conflict = session?.conflicts?.[session.index];
+    if (!conflict) return;
+    const total = session.conflicts.length;
+    elements.syncConflictProgress.textContent = `Change ${session.index + 1} of ${total}. Pick the copy that should stay.`;
+    elements.syncConflictTaskTitle.textContent = conflict.title;
+    elements.syncConflictKind.textContent = conflict.kind;
+    elements.syncConflictLocal.textContent = syncRecordSummary(conflict.local);
+    elements.syncConflictServer.textContent = syncRecordSummary(conflict.remote);
+    updateSettingsControls();
+  }
+
+  function openPendingSyncConflicts() {
+    if (!pendingSyncConflicts?.conflicts?.length) return;
+    renderPendingSyncConflict();
+    openModal(elements.syncConflictModal);
+  }
+
+  function resolutionTimestamp(conflict) {
+    return Math.max(
+      now(),
+      recordTimestamp(conflict.local.value) + 1,
+      recordTimestamp(conflict.remote.value) + 1,
+    );
+  }
+
+  function applyConflictResolution(conflict, source) {
+    const selected = source === "local" ? conflict.local : conflict.remote;
+    const other = source === "local" ? conflict.remote : conflict.local;
+    const shouldWinOnServer = source === "local" || selected.kind === "missing";
+    const timestamp = resolutionTimestamp(conflict);
+
+    if (selected.kind === "task") {
+      const task = copyTaskForClient(selected.value);
+      if (shouldWinOnServer) task.updatedAt = timestamp;
+      state.tasks[conflict.id] = task;
+      delete state.tombstones[conflict.id];
+      return;
+    }
+
+    if (selected.kind === "deleted") {
+      const tombstone = copyTombstoneForClient(selected.value);
+      if (shouldWinOnServer) tombstone.updatedAt = timestamp;
+      state.tombstones[conflict.id] = tombstone;
+      delete state.tasks[conflict.id];
+      return;
+    }
+
+    const snapshot = other.kind === "task" ? copyTaskForClient(other.value) : copyTaskForClient(other.value?.snapshot);
+    state.tombstones[conflict.id] = {
+      id: conflict.id,
+      updatedAt: timestamp,
+      ...(snapshot ? { snapshot } : {}),
+    };
+    delete state.tasks[conflict.id];
+  }
+
+  function resolveCurrentSyncConflict(source) {
+    const session = pendingSyncConflicts;
+    const conflict = session?.conflicts?.[session.index];
+    if (!conflict) return;
+    applyConflictResolution(conflict, source);
+    session.index += 1;
+    if (session.index < session.conflicts.length) {
+      renderPendingSyncConflict();
+      return;
+    }
+
+    pendingSyncConflicts = null;
+    saveState();
+    applyAppearance();
+    renderTasks();
+    closeModal(elements.syncConflictModal);
+    setSyncState("syncing", "Syncing");
+    syncNow({ quiet: true, bypassConflictReview: true });
+  }
+
   function setSyncState(mode, label) {
     syncStatus = { mode, label };
     elements.syncDot.classList.toggle("syncing", mode === "syncing");
     elements.syncDot.classList.toggle("offline", mode === "offline");
     elements.syncDot.classList.toggle("local", mode === "local");
+    elements.syncDot.classList.toggle("review", mode === "review");
     elements.syncLabel.textContent = label;
     const local = mode === "local";
-    elements.syncButton.title = local ? "Connect your server" : "Sync now";
-    elements.syncButton.setAttribute("aria-label", local ? "Connect your server" : "Sync now");
+    const review = mode === "review";
+    elements.syncButton.title = local ? "Connect your server" : review ? "Review pending sync changes" : "Sync now";
+    elements.syncButton.setAttribute("aria-label", local ? "Connect your server" : review ? "Review pending sync changes" : "Sync now");
     renderDesktopSyncPanel();
   }
 
   function scheduleSync() {
-    if (isLocalMode() || !state.serverUrl || !state.token) return;
+    if (isLocalMode() || !state.serverUrl || !state.token || pendingSyncConflicts?.conflicts?.length) return;
     window.clearTimeout(syncTimer);
     syncTimer = window.setTimeout(() => syncNow({ quiet: true }), 500);
   }
 
-  async function syncNow({ quiet = false } = {}) {
+  function syncAction() {
+    if (pendingSyncConflicts?.conflicts?.length) {
+      openPendingSyncConflicts();
+      return;
+    }
+    if (isLocalMode()) {
+      openServerConnection();
+      return;
+    }
+    syncNow();
+  }
+
+  async function syncNow({ quiet = false, bypassConflictReview = false } = {}) {
     if (isLocalMode()) {
       setSyncState("local", "On this device");
       if (!quiet) toast("Saved on this device. Connect your server whenever you want to sync.");
       return;
     }
     if (!state.serverUrl || !state.token) return;
+    if (pendingSyncConflicts?.conflicts?.length && !bypassConflictReview) {
+      setSyncState("review", "Review changes");
+      if (!quiet) openPendingSyncConflicts();
+      return;
+    }
     if (!navigator.onLine) {
       setSyncState("offline", "Saved locally");
       if (!quiet) toast("You are offline. Changes are saved here and will sync later.");
@@ -2912,12 +3274,28 @@
     setSyncState("syncing", "Syncing");
     syncPromise = (async () => {
       try {
+        const policy = bypassConflictReview ? "latest" : state.settings.syncConflictPolicy;
+        if (policy !== "latest") {
+          const snapshot = await fetchApi("/api/snapshot");
+          if (policy === "ask") {
+            const conflicts = collectSyncConflicts(snapshot);
+            if (conflicts.length) {
+              pendingSyncConflicts = { conflicts, index: 0 };
+              setSyncState("review", "Review changes");
+              renderPendingSyncConflict();
+              if (!quiet) openPendingSyncConflicts();
+              return;
+            }
+          }
+        }
+
         const payload = await fetchApi("/api/sync", {
           method: "POST",
           body: JSON.stringify({
             tasks: Object.values(state.tasks),
             tombstones: Object.values(state.tombstones),
             settings: state.settings,
+            conflictPolicy: policy === "preserve" ? "preserve" : "latest",
           }),
         });
         payloadToState(payload);
@@ -2931,7 +3309,12 @@
           showScreen("auth");
           connectingLocalTasks = false;
           setAuthPresentation();
-          setAuthMessage("Your session expired. Sign in again.", "error");
+          setAuthMessage("Your saved session is no longer valid. Sign in again.", "error");
+          return;
+        }
+        if (error.status === 404 && state.settings.syncConflictPolicy !== "latest") {
+          setSyncState("offline", "Update server");
+          if (!quiet) toast("Update your Today server to use these conflict controls. Your tasks are still saved here.");
           return;
         }
         setSyncState("offline", "Saved locally");
@@ -2941,6 +3324,75 @@
       }
     })();
     return syncPromise;
+  }
+
+  function openExternalHttpsUrl(value) {
+    const url = externalHttpsUrl(value);
+    if (!url) {
+      toast("That update link is not a secure HTTPS address.");
+      return;
+    }
+    if (window.TodayAndroid?.openExternalUrl) {
+      window.TodayAndroid.openExternalUrl(url);
+      return;
+    }
+    // v0.7's bundled Android bridge does not have openExternalUrl yet. Navigating the
+    // existing WebView still lets its WebViewClient hand the HTTPS link to Android's browser.
+    if (window.TodayAndroid) {
+      window.location.assign(url);
+      return;
+    }
+    window.open(url, "_blank", "noopener");
+  }
+
+  function saveUpdateManifestUrl() {
+    const raw = elements.updateManifestUrl.value.trim();
+    const url = normalizeUpdateManifestUrl(raw);
+    if (raw && !url) {
+      toast("Use a secure HTTPS URL for the GitHub release manifest.");
+      elements.updateManifestUrl.value = state.settings.updateManifestUrl;
+      return;
+    }
+    if (url === state.settings.updateManifestUrl) return;
+    availableUpdate = null;
+    updateStatusMessage = "";
+    updateSettings({ updateManifestUrl: url });
+  }
+
+  async function checkForUpdates({ quiet = false } = {}) {
+    const manifestUrl = state.settings.updateManifestUrl;
+    if (!manifestUrl) {
+      if (!quiet) toast("Paste your GitHub release manifest URL first.");
+      return;
+    }
+    elements.checkUpdatesButton.disabled = true;
+    updateStatusMessage = "Checking GitHub for an update…";
+    renderUpdateControls();
+    try {
+      const response = await fetch(manifestUrl, { cache: "no-store" });
+      if (!response.ok) throw new Error(`GitHub returned ${response.status}.`);
+      const manifest = await response.json();
+      const versionCode = Number(manifest?.versionCode);
+      const versionName = String(manifest?.versionName || "").trim();
+      const apkUrl = externalHttpsUrl(manifest?.apkUrl);
+      const zimaosPackageUrl = externalHttpsUrl(manifest?.zimaosPackageUrl);
+      if (!Number.isInteger(versionCode) || versionCode < 1 || (!apkUrl && !zimaosPackageUrl)) {
+        throw new Error("That release manifest is missing a valid version or download link.");
+      }
+      availableUpdate = { versionCode, versionName, apkUrl, zimaosPackageUrl };
+      updateStatusMessage = versionCode > APP_VERSION_CODE
+        ? `Today ${versionName || `v${versionCode}`} is ready to download.`
+        : `This device is already on Today ${APP_VERSION_NAME}.`;
+      renderUpdateControls();
+      if (!quiet && versionCode > APP_VERSION_CODE) toast("A Today update is ready.");
+    } catch (error) {
+      availableUpdate = null;
+      updateStatusMessage = error.message || "Could not check GitHub for an update.";
+      renderUpdateControls();
+      if (!quiet) toast(updateStatusMessage);
+    } finally {
+      elements.checkUpdatesButton.disabled = false;
+    }
   }
 
   async function beginSession(payload, mergeLocal = false) {
@@ -3033,14 +3485,20 @@
       await fetchApi("/api/me");
       setSyncState("synced", "Synced");
       syncNow({ quiet: true });
-    } catch {
-      state.token = "";
-      state.user = null;
-      saveState();
-      connectingLocalTasks = false;
-      setAuthPresentation();
-      showScreen("auth");
-      setAuthMessage("Sign in to continue.");
+    } catch (error) {
+      if (error.status === 401) {
+        state.token = "";
+        state.user = null;
+        saveState();
+        connectingLocalTasks = false;
+        setAuthPresentation();
+        showScreen("auth");
+        setAuthMessage("Your saved session is no longer valid. Sign in again.", "error");
+        return;
+      }
+      // A VPN or network switch must not erase a valid year-long session. Keep the
+      // local task copy visible and retry automatically when the connection returns.
+      setSyncState("offline", "Saved locally");
     }
   }
 
@@ -3060,7 +3518,7 @@
     });
     elements.newTaskButton.addEventListener("click", () => openTaskModal());
     elements.settingsButton.addEventListener("click", () => openModal(elements.settingsModal));
-    elements.syncButton.addEventListener("click", () => isLocalMode() ? openServerConnection() : syncNow());
+    elements.syncButton.addEventListener("click", syncAction);
     elements.desktopAllTasksButton.addEventListener("click", () => {
       activeCategoryFilterId = "";
       activeDueDateFilter = "";
@@ -3076,7 +3534,7 @@
       calendarMonthCursor = new Date(calendarMonthCursor.getFullYear(), calendarMonthCursor.getMonth() + 1, 1);
       renderDesktopSidebar(Object.values(state.tasks).filter((task) => task && !state.tombstones[task.id]), Object.values(state.tasks).filter((task) => task && !state.tombstones[task.id] && !task.completedAt));
     });
-    elements.desktopSyncButton.addEventListener("click", () => isLocalMode() ? openServerConnection() : syncNow());
+    elements.desktopSyncButton.addEventListener("click", syncAction);
     elements.desktopSettingsButton.addEventListener("click", () => openModal(elements.settingsModal));
     elements.desktopBackupsButton.addEventListener("click", openBackupsModal);
     elements.desktopDeletedTasksButton.addEventListener("click", openDeletedTasksModal);
@@ -3086,12 +3544,32 @@
       renderTasks();
     });
     elements.connectServerButton.addEventListener("click", openServerConnection);
+    elements.syncConflictPolicy.addEventListener("change", () => {
+      if (pendingSyncConflicts) {
+        pendingSyncConflicts = null;
+        closeModal(elements.syncConflictModal);
+        toast("Pending choices were cleared. The next sync will use the new rule.");
+      }
+      updateSettings({ syncConflictPolicy: elements.syncConflictPolicy.value });
+    });
+    elements.resolveSyncConflictsButton.addEventListener("click", openPendingSyncConflicts);
+    elements.updateManifestUrl.addEventListener("change", saveUpdateManifestUrl);
+    elements.updateManifestUrl.addEventListener("blur", saveUpdateManifestUrl);
+    elements.checkUpdatesButton.addEventListener("click", () => {
+      saveUpdateManifestUrl();
+      checkForUpdates();
+    });
+    elements.downloadAppUpdateButton.addEventListener("click", () => openExternalHttpsUrl(availableUpdate?.apkUrl));
+    elements.downloadServerUpdateButton.addEventListener("click", () => openExternalHttpsUrl(availableUpdate?.zimaosPackageUrl));
+    elements.useServerConflictButton.addEventListener("click", () => resolveCurrentSyncConflict("remote"));
+    elements.useLocalConflictButton.addEventListener("click", () => resolveCurrentSyncConflict("local"));
     elements.completedToggle.addEventListener("click", () => {
       completedOpen = !completedOpen;
       renderTasks();
     });
 
     elements.dueEnabled.addEventListener("change", setDueControlsVisible);
+    elements.repeatEnabled.addEventListener("change", setRepeatControlsVisible);
     elements.taskCategoryButton.addEventListener("click", openTaskCategoryModal);
     elements.addSubtaskButton.addEventListener("click", addSubtaskDraft);
     elements.newSubtaskTitle.addEventListener("keydown", (event) => {
@@ -3114,7 +3592,8 @@
       const next = recurrenceFromControls();
       if (next === undefined) return;
       recurrenceDraft = next;
-      elements.recurrenceSummary.textContent = recurrenceText(recurrenceDraft);
+      elements.repeatEnabled.checked = Boolean(recurrenceDraft);
+      setRepeatControlsVisible();
       closeModal(elements.recurrenceModal);
     });
     elements.timeEstimate.addEventListener("input", updateTimeEstimateControl);
@@ -3268,6 +3747,7 @@
   updateVisualViewport();
   renderTasks();
   restoreSession();
+  if (state.settings.updateManifestUrl) checkForUpdates({ quiet: true });
   registerServiceWorker();
   scheduleDayRollover();
   window.setInterval(() => {

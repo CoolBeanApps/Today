@@ -94,7 +94,7 @@
               <span class="sync-dot" id="syncDot"></span>
               <span id="syncLabel">Synced</span>
             </button>
-            <button class="icon-button" id="settingsButton" type="button" aria-label="Appearance settings" title="Appearance settings">
+            <button class="icon-button" id="settingsButton" type="button" aria-label="Settings" title="Settings">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.25 2.25-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56v.09h-3.16v-.09a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.25-2.25.06-.06A1.7 1.7 0 0 0 6.6 15a1.7 1.7 0 0 0-1.56-1.03h-.09v-3.16h.09A1.7 1.7 0 0 0 6.6 9.78a1.7 1.7 0 0 0-.34-1.88L6.2 7.84l2.25-2.25.06.06a1.7 1.7 0 0 0 1.88.34 1.7 1.7 0 0 0 1.03-1.56v-.09h3.16v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.25 2.25-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.56 1.03h.09v3.16h-.09A1.7 1.7 0 0 0 19.4 15Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button class="icon-button plus-button" id="newTaskButton" type="button" aria-label="Add a task" title="Add a task">
@@ -117,7 +117,7 @@
           <div class="section-heading">
             <div>
               <h2>Today</h2>
-              <p id="todaySubtitle">Due today or placed here for today</p>
+              <p id="todaySubtitle">Due, scheduled, or placed here for today</p>
             </div>
             <span class="count-badge" id="todayCount">0</span>
           </div>
@@ -225,10 +225,22 @@
           <div class="due-controls hidden" id="dueControls">
             <label class="field-label" for="dueDate">Due date</label>
             <input id="dueDate" type="date" />
+          </div>
+
+          <div class="due-toggle-row repeat-toggle-row">
+            <label class="switch-label" for="repeatEnabled">
+              <input id="repeatEnabled" type="checkbox" />
+              <span class="switch-track"><span></span></span>
+              <span>Repeat this task</span>
+            </label>
+          </div>
+
+          <div class="repeat-controls hidden" id="repeatControls">
             <button class="secondary-button recurrence-button" id="recurrenceButton" type="button">
-              <span id="recurrenceSummary">Does not repeat</span>
+              <span id="recurrenceSummary">Choose a repeat schedule</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
+            <p class="setting-copy">A repeating task can run on its own schedule without a due date.</p>
           </div>
 
           <div class="modal-footer">
@@ -325,10 +337,10 @@
       <div class="modal-card settings-modal-card">
         <div class="modal-header">
           <div>
-            <p class="eyebrow">YOUR VIEW</p>
-            <h2 id="settingsModalTitle">Appearance</h2>
+            <p class="eyebrow">YOUR SETTINGS</p>
+            <h2 id="settingsModalTitle">Settings</h2>
           </div>
-          <button class="icon-button" data-close="settingsModal" type="button" aria-label="Close appearance settings">
+          <button class="icon-button" data-close="settingsModal" type="button" aria-label="Close settings">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           </button>
         </div>
@@ -485,7 +497,59 @@
           <label class="setting-label">Sync</label>
           <p class="setting-copy" id="syncSettingsCopy">Stored only on this device.</p>
           <button class="secondary-button settings-connect-button" id="connectServerButton" type="button">Connect your server</button>
+          <label class="field-label sync-policy-label" for="syncConflictPolicy">When devices disagree</label>
+          <select id="syncConflictPolicy">
+            <option value="latest">Use the newest change</option>
+            <option value="ask">Ask me one change at a time</option>
+            <option value="preserve">Keep every version</option>
+          </select>
+          <p class="setting-copy" id="syncConflictCopy">The newest saved change replaces an older version of the same task.</p>
+          <button class="text-button hidden" id="resolveSyncConflictsButton" type="button">Review pending changes</button>
         </div>
+        <div class="setting-group updates-setting">
+          <label class="setting-label">GitHub updates</label>
+          <p class="setting-copy">Paste your public GitHub release manifest once. Today can then check for a newer phone app and server package.</p>
+          <label class="field-label" for="updateManifestUrl">Release manifest URL</label>
+          <input id="updateManifestUrl" type="url" inputmode="url" autocomplete="url" placeholder="https://github.com/OWNER/REPO/releases/latest/download/today-update.json" />
+          <p class="setting-copy" id="updateStatus">No GitHub release manifest is configured.</p>
+          <div class="settings-button-row">
+            <button class="secondary-button" id="checkUpdatesButton" type="button">Check for updates</button>
+            <button class="primary-button compact hidden" id="downloadAppUpdateButton" type="button">Update phone</button>
+            <button class="secondary-button hidden" id="downloadServerUpdateButton" type="button">Get server package</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="syncConflictModal" role="dialog" aria-modal="true" aria-labelledby="syncConflictModalTitle">
+      <div class="modal-card compact-modal sync-conflict-modal-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">SYNC REVIEW</p>
+            <h2 id="syncConflictModalTitle">Choose which version to keep</h2>
+          </div>
+          <button class="icon-button" data-close="syncConflictModal" type="button" aria-label="Review later">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <p class="setting-copy" id="syncConflictProgress" aria-live="polite"></p>
+        <section class="sync-conflict-card" aria-live="polite">
+          <h3 id="syncConflictTaskTitle">Task</h3>
+          <p class="sync-conflict-kind" id="syncConflictKind"></p>
+          <div class="sync-conflict-version">
+            <strong>This device</strong>
+            <p id="syncConflictLocal"></p>
+          </div>
+          <div class="sync-conflict-version">
+            <strong>Server</strong>
+            <p id="syncConflictServer"></p>
+          </div>
+        </section>
+        <div class="modal-footer conflict-actions">
+          <button class="secondary-button" id="useServerConflictButton" type="button">Use server version</button>
+          <button class="primary-button compact" id="useLocalConflictButton" type="button">Keep this device</button>
+        </div>
+        <button class="text-button conflict-later-button" data-close="syncConflictModal" type="button">Review later</button>
       </div>
     </div>
 
