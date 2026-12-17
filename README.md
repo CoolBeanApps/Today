@@ -63,7 +63,11 @@ After uploading a release, attach a small `today-update.json` file to that GitHu
 
 The phone updater is intentionally one tap plus Android's installer confirmation. It cannot and should not silently install an APK. Use the linked ZimaOS package to rebuild the image and redeploy the included Portainer stack; the `today-data` volume is retained.
 
-The included GitHub Actions workflow builds a tagged release and writes this manifest automatically. Before using it, add these three repository secrets from your private signing-key backup: `TODAY_KEYSTORE_BASE64`, `TODAY_KEYSTORE_PASSWORD`, and `TODAY_KEY_PASSWORD`. Do not commit the keystore to the repository. GitHub's release manifest and APK download URL must be publicly reachable by the phone; a private GitHub release needs a separate authenticated or public HTTPS update host.
+The included GitHub Actions workflow builds a tagged release and writes this manifest automatically. The one-time **Bootstrap Today signing key** workflow creates a signing identity and stores its PKCS#12 file as the encrypted `TODAY_RELEASE_KEY_BASE64` Actions secret. No private signing password needs to be stored or entered by a person. Do not commit a keystore to the repository. GitHub's release manifest and APK download URL must be publicly reachable by the phone; a private GitHub release needs a separate authenticated or public HTTPS update host.
+
+## Moving from v0.8.0
+
+v0.8.1 begins a new Android signing identity. Export any phone-only task data first, then uninstall v0.8.0 before installing v0.8.1. Your Today server and its Docker `today-data` volume are not changed or deleted by this APK replacement. Once v0.8.1 is installed, later GitHub releases install as normal updates.
 
 ## Security note
 
