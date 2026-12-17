@@ -1,0 +1,45 @@
+name: One-time Today APK build
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build-direct-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Test the server
+        run: npm test
+
+      - name: Build the direct-install APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/Today-v0.8.1.apk
+
+      - name: Upload direct APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Today-v0.8.1-direct-apk
+          path: dist/Today-v0.8.1.apk
+          retention-days: 1
