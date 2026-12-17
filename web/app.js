@@ -2,8 +2,8 @@
   "use strict";
 
   const STORAGE_KEY = "today.selfhosted.v1";
-  const APP_VERSION_CODE = 11;
-  const APP_VERSION_NAME = "0.8.0";
+  const APP_VERSION_CODE = 12;
+  const APP_VERSION_NAME = "0.8.1";
   const MAX_CATEGORIES = 24;
   const MAX_BACKUPS = 12;
   const MAX_LOCAL_BACKUP_BYTES = 2 * 1024 * 1024;
@@ -303,6 +303,7 @@
   let completedOpen = false;
   let syncPromise = null;
   let syncTimer = null;
+  let syncQueuedAfterCurrent = false;
   let toastTimer = null;
   let activeCategoryFilterId = "";
   let activeDueDateFilter = "";
@@ -3037,6 +3038,26 @@
     return { ...copy, ...(snapshot ? { snapshot } : {}) };
   }
 
+  // A response can arrive after a person has saved another change locally. Keep an
+  // exact before/after snapshot around each request so that response cannot erase
+  // work that was saved while it was in flight.
+  function captureTaskSyncState() {
+    return globalThis.TodaySyncSafety.snapshot(state.tasks, state.tombstones);
+  }
+
+  function restoreTaskChangesAfterSync(before, after) {
+    const changed = globalThis.TodaySyncSafety.restoreChangedRecords(
+      state.tasks,
+      state.tombstones,
+      before,
+      after,
+    );
+    if (!changed.length) return false;
+    saveState();
+    renderTasks();
+    return true;
+  }
+
   function localSyncRecord(taskId) {
     const task = state.tasks[taskId];
     const tombstone = state.tombstones[taskId];
@@ -3236,8 +3257,19 @@
 
   function scheduleSync() {
     if (isLocalMode() || !state.serverUrl || !state.token || pendingSyncConflicts?.conflicts?.length) return;
+    if (syncPromise) {
+      syncQueuedAfterCurrent = true;
+      return;
+    }
     window.clearTimeout(syncTimer);
-    syncTimer = window.setTimeout(() => syncNow({ quiet: true }), 500);
+    syncTimer = window.setTimeout(() => {
+      syncTimer = null;
+      if (syncPromise) {
+        syncQueuedAfterCurrent = true;
+        return;
+      }
+      syncNow({ quiet: true });
+    }, 500);
   }
 
   function syncAction() {
@@ -3271,6 +3303,8 @@
     }
     if (syncPromise) return syncPromise;
 
+    window.clearTimeout(syncTimer);
+    syncTimer = null;
     setSyncState("syncing", "Syncing");
     syncPromise = (async () => {
       try {
@@ -3289,18 +3323,26 @@
           }
         }
 
+        const sentTaskState = captureTaskSyncState();
         const payload = await fetchApi("/api/sync", {
           method: "POST",
           body: JSON.stringify({
-            tasks: Object.values(state.tasks),
-            tombstones: Object.values(state.tombstones),
+            tasks: Object.values(sentTaskState.tasks),
+            tombstones: Object.values(sentTaskState.tombstones),
             settings: state.settings,
             conflictPolicy: policy === "preserve" ? "preserve" : "latest",
           }),
         });
+        const completedTaskState = captureTaskSyncState();
         payloadToState(payload);
-        setSyncState("synced", "Synced");
-        if (!quiet) toast("Everything is synced.");
+        const keptLocalChanges = restoreTaskChangesAfterSync(sentTaskState, completedTaskState);
+        if (keptLocalChanges) {
+          syncQueuedAfterCurrent = true;
+          setSyncState("syncing", "Saving changes");
+        } else {
+          setSyncState("synced", "Synced");
+          if (!quiet) toast("Everything is synced.");
+        }
       } catch (error) {
         if (error.status === 401) {
           state.token = "";
@@ -3320,7 +3362,10 @@
         setSyncState("offline", "Saved locally");
         if (!quiet) toast(error.message || "Could not reach the server. Your changes are still saved here.");
       } finally {
+        const runQueuedSync = syncQueuedAfterCurrent;
+        syncQueuedAfterCurrent = false;
         syncPromise = null;
+        if (runQueuedSync) scheduleSync();
       }
     })();
     return syncPromise;

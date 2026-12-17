@@ -26,7 +26,7 @@ The Android app bundles its interface and saves its local copy on the phone. The
 
 ## Run it on Zima OS
 
-For the ready-to-install Portainer bundle, use `release/Today-v0.8.0-zimaos-package.zip` and follow its included `README.md`. It includes the image build context and a ready-to-deploy Portainer stack, so there is no database or extra service to set up.
+For the ready-to-install Portainer bundle, use `release/Today-v0.8.1-zimaos-package.zip` and follow its included `README.md`. It includes the image build context and a ready-to-deploy Portainer stack, so there is no database or extra service to set up.
 
 The app is available at `http://YOUR_SERVER_IP:8094`. Open it in a browser and create the first account, then use that same address and account in Android. For remote private use, enter your Tailscale IP with `:8094`. Keep the port private to your LAN or Tailnet and do not expose it with router port forwarding.
 
@@ -34,7 +34,7 @@ Tasks, accounts, and server-side CSV backups are retained in Docker's `today-dat
 
 ## Android APK
 
-`release/Today-v0.8.0.apk` is an installable APK for direct installation on an Android phone. Android will require permission to install from the app you use to open the file, because it is not coming from Google Play.
+`release/Today-v0.8.1.apk` is an installable APK for direct installation on an Android phone. Android will require permission to install from the app you use to open the file, because it is not coming from Google Play.
 
 The app supports Android 8.0 and newer, including the Samsung S22 Ultra.
 
@@ -50,14 +50,14 @@ The output is `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## GitHub update feed
 
-After uploading a release, attach a small `today-update.json` file to that GitHub release and paste its `releases/latest/download/today-update.json` URL into **Settings → GitHub updates**. The app only accepts HTTPS URLs. For the official build, use `https://github.com/CoolBeanApps/Today/releases/latest/download/today-update.json`.
+After uploading a release, attach a small `today-update.json` file to that GitHub release and paste its `releases/latest/download/today-update.json` URL into **Settings → GitHub updates**. The app only accepts HTTPS URLs.
 
 ```json
 {
-  "versionCode": 11,
-  "versionName": "0.8.0",
-  "apkUrl": "https://github.com/OWNER/REPOSITORY/releases/download/v0.8.0/Today-v0.8.0.apk",
-  "zimaosPackageUrl": "https://github.com/OWNER/REPOSITORY/releases/download/v0.8.0/Today-v0.8.0-zimaos-package.zip"
+  "versionCode": 12,
+  "versionName": "0.8.1",
+  "apkUrl": "https://github.com/OWNER/REPOSITORY/releases/download/v0.8.1/Today-v0.8.1.apk",
+  "zimaosPackageUrl": "https://github.com/OWNER/REPOSITORY/releases/download/v0.8.1/Today-v0.8.1-zimaos-package.zip"
 }
 ```
 

@@ -6,9 +6,9 @@ The release bundle includes a ready-to-upload Portainer build-context archive pl
 
 ## First installation in Portainer
 
-1. Extract the `Today-v0.8.0-zimaos-package.zip` file somewhere convenient.
+1. Extract the `Today-v0.8.1-zimaos-package.zip` file somewhere convenient.
 2. Open Portainer on Zima OS and go to **Images** → **Build a new image**.
-3. Choose **Upload**, upload `Today-v0.8.0-portainer-build-context.tar.gz`, name the image `today:0.8.0`, then build it.
+3. Choose **Upload**, upload `Today-v0.8.1-portainer-build-context.tar.gz`, name the image `today:0.8.1`, then build it.
 4. Go to **Stacks** → **Add stack**. Name it `today`, then upload or paste `portainer-stack.yml` and deploy it.
 5. Open `http://YOUR_ZIMA_LAN_IP:8094` in a desktop browser. Create the first Today account there.
 

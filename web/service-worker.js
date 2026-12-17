@@ -1,5 +1,5 @@
-const CACHE_NAME = "today-static-v8";
-const STATIC_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "today-static-v9";
+const STATIC_FILES = ["./", "./index.html", "./styles.css", "./sync-safety.js", "./app.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_FILES)));

@@ -1,7 +1,7 @@
 services:
   today:
     build: .
-    image: today:0.8.0
+    image: today:0.8.1
     container_name: today
     restart: unless-stopped
     ports:

@@ -51,11 +51,11 @@ jobs:
           cp "android/app/build/outputs/apk/release/app-release.apk" "dist/Today-v${VERSION}.apk"
           tar -czf "dist/Today-ZimaOS/Today-v${VERSION}-portainer-build-context.tar.gz" Dockerfile package.json server web
           cp zimaos/docker-compose-build.yml "dist/Today-ZimaOS/docker-compose-build.yml"
-          sed "s/today:0\\.8\\.0/today:${VERSION}/g" zimaos/zimaos-custom-app.yml > "dist/Today-ZimaOS/zimaos-custom-app.yml"
-          sed "s/today:0\\.8\\.0/today:${VERSION}/g" zimaos/portainer-stack.yml > "dist/Today-ZimaOS/portainer-stack.yml"
-          sed \
-            -e "s/Today-v0\\.8\\.0/Today-v${VERSION}/g" \
-            -e "s/today:0\\.8\\.0/today:${VERSION}/g" \
+          sed -E "s/today:[0-9]+\\.[0-9]+\\.[0-9]+/today:${VERSION}/g" zimaos/zimaos-custom-app.yml > "dist/Today-ZimaOS/zimaos-custom-app.yml"
+          sed -E "s/today:[0-9]+\\.[0-9]+\\.[0-9]+/today:${VERSION}/g" zimaos/portainer-stack.yml > "dist/Today-ZimaOS/portainer-stack.yml"
+          sed -E \
+            -e "s/Today-v[0-9]+\\.[0-9]+\\.[0-9]+/Today-v${VERSION}/g" \
+            -e "s/today:[0-9]+\\.[0-9]+\\.[0-9]+/today:${VERSION}/g" \
             zimaos/README.md > "dist/Today-ZimaOS/README.md"
           (cd dist && zip -r "Today-v${VERSION}-zimaos-package.zip" Today-ZimaOS)
           zip -r "dist/Today-v${VERSION}-source.zip" . \
