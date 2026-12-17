@@ -38,8 +38,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            // Local debug builds still work without a private key. Official releases
-            // receive the signing key only from GitHub Actions.
+            // Local debug builds still work without a private key. Set the three TODAY_*
+            // environment variables for every APK you intend to distribute as an update.
             if (releaseKeystore && releaseStorePassword && releaseKeyPassword) {
                 signingConfig signingConfigs.release
             } else {
