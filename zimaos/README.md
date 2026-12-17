@@ -22,7 +22,7 @@ In the Android app, open **Settings** → **Connect your server**. Enter either 
 
 - Do not delete the `today-data` Docker volume. It contains the server database and its stored CSV backups.
 - Rebuilding or redeploying the `today` stack keeps that volume intact.
-- A GitHub release can provide the next ZimaOS package through the app's **Settings → GitHub updates** screen. Download it, build its included context as the displayed image tag, then redeploy its included stack. Portainer asks you to make that server-side change deliberately; the phone app does not remotely modify your Docker stack.
+- To update the server, build the current source as the displayed `today` image tag, then redeploy the same Portainer stack. The phone app never remotely modifies your Docker stack.
 - Use the app's Backups screen to create and export CSV copies whenever you want an extra portable backup.
 - Keep port `8094` private to your LAN or Tailscale. Do not expose it through router port forwarding.
 

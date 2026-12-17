@@ -1803,13 +1803,8 @@ select {
   margin-top: 18px;
 }
 
-.sync-setting select,
-.updates-setting input {
+.sync-setting select {
   width: 100%;
-}
-
-.updates-setting .field-label {
-  margin-top: 17px;
 }
 
 .sync-conflict-modal-card {

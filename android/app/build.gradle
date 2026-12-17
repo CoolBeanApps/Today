@@ -20,31 +20,12 @@ android {
         }
     }
 
-    def releaseKeystore = System.getenv("TODAY_KEYSTORE_PATH")
-    def releaseStorePassword = System.getenv("TODAY_KEYSTORE_PASSWORD")
-    def releaseKeyPassword = System.getenv("TODAY_KEY_PASSWORD")
-    signingConfigs {
-        release {
-            if (releaseKeystore && releaseStorePassword && releaseKeyPassword) {
-                storeFile file(releaseKeystore)
-                storePassword releaseStorePassword
-                keyAlias "today-release"
-                keyPassword releaseKeyPassword
-                storeType "PKCS12"
-            }
-        }
-    }
-
     buildTypes {
         release {
             minifyEnabled false
-            // Local debug builds still work without a private key. Official releases
-            // receive the signing key only from GitHub Actions.
-            if (releaseKeystore && releaseStorePassword && releaseKeyPassword) {
-                signingConfig signingConfigs.release
-            } else {
-                signingConfig signingConfigs.debug
-            }
+            // Direct APKs use Android's local debug signer. Google Play App Signing
+            // will own the production signing identity when the app is published.
+            signingConfig signingConfigs.debug
         }
     }
 

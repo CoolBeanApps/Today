@@ -42,7 +42,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   backupFrequency: "off",
   backupLastCreatedAt: 0,
   syncConflictPolicy: "latest",
-  updateManifestUrl: "",
   categories: [],
   updatedAt: 0,
 });
@@ -292,13 +291,6 @@ function cleanSettings(raw, fallback = DEFAULT_SETTINGS) {
   const syncConflictPolicy = ["latest", "ask", "preserve"].includes(raw?.syncConflictPolicy)
     ? raw.syncConflictPolicy
     : base.syncConflictPolicy;
-  let updateManifestUrl = "";
-  try {
-    const candidate = new URL(safeString(raw?.updateManifestUrl ?? base.updateManifestUrl, 2000));
-    updateManifestUrl = candidate.protocol === "https:" ? candidate.toString() : "";
-  } catch {
-    updateManifestUrl = "";
-  }
   return {
     accent,
     theme,
@@ -323,7 +315,6 @@ function cleanSettings(raw, fallback = DEFAULT_SETTINGS) {
     backupFrequency,
     backupLastCreatedAt: Math.max(0, Number(raw?.backupLastCreatedAt) || 0),
     syncConflictPolicy,
-    updateManifestUrl,
     categories: Array.isArray(raw?.categories) ? cleanCategories(raw.categories) : cleanCategories(base.categories),
     updatedAt: normalizeTimestamp(raw?.updatedAt, base.updatedAt || 0),
   };

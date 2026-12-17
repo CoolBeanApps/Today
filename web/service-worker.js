@@ -1,4 +1,4 @@
-const CACHE_NAME = "today-static-v9";
+const CACHE_NAME = "today-static-v10";
 const STATIC_FILES = ["./", "./index.html", "./styles.css", "./sync-safety.js", "./app.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

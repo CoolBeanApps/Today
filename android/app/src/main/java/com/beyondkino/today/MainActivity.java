@@ -214,21 +214,6 @@ public final class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface
-        public void openExternalUrl(String rawUrl) {
-            final Uri uri = rawUrl == null ? null : Uri.parse(rawUrl);
-            if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) {
-                return;
-            }
-            runOnUiThread(() -> {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (Exception error) {
-                    Toast.makeText(MainActivity.this, "Could not open that update link.", Toast.LENGTH_SHORT).show();
-                }
-            });
-        }
-
         private String sanitizeFileName(String rawName) {
             String name = rawName == null ? "" : rawName.trim();
             if (name.isEmpty()) name = "Today-backup.csv";

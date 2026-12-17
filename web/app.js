@@ -2,8 +2,6 @@
   "use strict";
 
   const STORAGE_KEY = "today.selfhosted.v1";
-  const APP_VERSION_CODE = 12;
-  const APP_VERSION_NAME = "0.8.1";
   const MAX_CATEGORIES = 24;
   const MAX_BACKUPS = 12;
   const MAX_LOCAL_BACKUP_BYTES = 2 * 1024 * 1024;
@@ -60,7 +58,6 @@
     backupFrequency: "off",
     backupLastCreatedAt: 0,
     syncConflictPolicy: "latest",
-    updateManifestUrl: "",
     updatedAt: 0,
   };
 
@@ -215,11 +212,6 @@
     syncConflictPolicy: $("#syncConflictPolicy"),
     syncConflictCopy: $("#syncConflictCopy"),
     resolveSyncConflictsButton: $("#resolveSyncConflictsButton"),
-    updateManifestUrl: $("#updateManifestUrl"),
-    updateStatus: $("#updateStatus"),
-    checkUpdatesButton: $("#checkUpdatesButton"),
-    downloadAppUpdateButton: $("#downloadAppUpdateButton"),
-    downloadServerUpdateButton: $("#downloadServerUpdateButton"),
     syncConflictModal: $("#syncConflictModal"),
     syncConflictProgress: $("#syncConflictProgress"),
     syncConflictTaskTitle: $("#syncConflictTaskTitle"),
@@ -310,8 +302,6 @@
   let calendarMonthCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let syncStatus = { mode: "local", label: "On this device" };
   let pendingSyncConflicts = null;
-  let availableUpdate = null;
-  let updateStatusMessage = "";
 
   function localDayKey(date = new Date()) {
     const year = date.getFullYear();
@@ -416,17 +406,6 @@
     return sortCategories([...categories.values()]);
   }
 
-  function normalizeUpdateManifestUrl(value) {
-    const raw = String(value || "").trim();
-    if (!raw) return "";
-    try {
-      const url = new URL(raw);
-      return url.protocol === "https:" ? url.toString() : "";
-    } catch {
-      return "";
-    }
-  }
-
   function normalizeSettings(value = {}) {
     const accent = normalizeColor(value.accent, DEFAULT_SETTINGS.accent);
     const theme = ["dark", "light", "system"].includes(value.theme) ? value.theme : DEFAULT_SETTINGS.theme;
@@ -468,7 +447,6 @@
       backupFrequency,
       backupLastCreatedAt: Math.max(0, Number(value.backupLastCreatedAt) || 0),
       syncConflictPolicy,
-      updateManifestUrl: normalizeUpdateManifestUrl(value.updateManifestUrl),
       updatedAt: Number(value.updatedAt) || 0,
     };
   }
@@ -672,47 +650,6 @@
     return "The newest saved change replaces an older version of the same task.";
   }
 
-  function externalHttpsUrl(value) {
-    const raw = String(value || "").trim();
-    if (!raw) return "";
-    try {
-      const url = new URL(raw);
-      return url.protocol === "https:" ? url.toString() : "";
-    } catch {
-      return "";
-    }
-  }
-
-  function renderUpdateControls() {
-    const manifestUrl = state.settings.updateManifestUrl;
-    const manifest = availableUpdate;
-    const versionCode = Number(manifest?.versionCode);
-    const appUrl = externalHttpsUrl(manifest?.apkUrl);
-    const serverUrl = externalHttpsUrl(manifest?.zimaosPackageUrl);
-    const appUpdateAvailable = Number.isFinite(versionCode) && versionCode > APP_VERSION_CODE && Boolean(appUrl);
-    const serverUpdateAvailable = Boolean(serverUrl) && Number.isFinite(versionCode) && versionCode >= APP_VERSION_CODE;
-
-    elements.downloadAppUpdateButton.classList.toggle("hidden", !appUpdateAvailable);
-    elements.downloadServerUpdateButton.classList.toggle("hidden", !serverUpdateAvailable);
-    elements.downloadAppUpdateButton.textContent = appUpdateAvailable ? `Update to ${manifest.versionName || `v${versionCode}`}` : "Update phone";
-
-    if (!manifestUrl) {
-      elements.updateStatus.textContent = "No GitHub release manifest is configured.";
-      return;
-    }
-    if (updateStatusMessage) {
-      elements.updateStatus.textContent = updateStatusMessage;
-      return;
-    }
-    if (manifest) {
-      elements.updateStatus.textContent = appUpdateAvailable
-        ? `Today ${manifest.versionName || `v${versionCode}`} is ready to download.`
-        : `This device is already on Today ${APP_VERSION_NAME}.`;
-      return;
-    }
-    elements.updateStatus.textContent = "Ready to check this GitHub release feed.";
-  }
-
   function updateSettingsControls() {
     const settings = state.settings;
     elements.customColor.value = settings.accent;
@@ -757,8 +694,6 @@
     elements.syncConflictPolicy.value = settings.syncConflictPolicy;
     elements.syncConflictCopy.textContent = syncConflictPolicyDescription(settings.syncConflictPolicy);
     elements.resolveSyncConflictsButton.classList.toggle("hidden", !pendingSyncConflicts?.conflicts?.length);
-    elements.updateManifestUrl.value = settings.updateManifestUrl;
-    renderUpdateControls();
     elements.deletedTaskCount.textContent = String(deletedTaskRecords().length);
     const local = isLocalMode();
     elements.syncSettingsCopy.textContent = local
@@ -3371,75 +3306,6 @@
     return syncPromise;
   }
 
-  function openExternalHttpsUrl(value) {
-    const url = externalHttpsUrl(value);
-    if (!url) {
-      toast("That update link is not a secure HTTPS address.");
-      return;
-    }
-    if (window.TodayAndroid?.openExternalUrl) {
-      window.TodayAndroid.openExternalUrl(url);
-      return;
-    }
-    // v0.7's bundled Android bridge does not have openExternalUrl yet. Navigating the
-    // existing WebView still lets its WebViewClient hand the HTTPS link to Android's browser.
-    if (window.TodayAndroid) {
-      window.location.assign(url);
-      return;
-    }
-    window.open(url, "_blank", "noopener");
-  }
-
-  function saveUpdateManifestUrl() {
-    const raw = elements.updateManifestUrl.value.trim();
-    const url = normalizeUpdateManifestUrl(raw);
-    if (raw && !url) {
-      toast("Use a secure HTTPS URL for the GitHub release manifest.");
-      elements.updateManifestUrl.value = state.settings.updateManifestUrl;
-      return;
-    }
-    if (url === state.settings.updateManifestUrl) return;
-    availableUpdate = null;
-    updateStatusMessage = "";
-    updateSettings({ updateManifestUrl: url });
-  }
-
-  async function checkForUpdates({ quiet = false } = {}) {
-    const manifestUrl = state.settings.updateManifestUrl;
-    if (!manifestUrl) {
-      if (!quiet) toast("Paste your GitHub release manifest URL first.");
-      return;
-    }
-    elements.checkUpdatesButton.disabled = true;
-    updateStatusMessage = "Checking GitHub for an update…";
-    renderUpdateControls();
-    try {
-      const response = await fetch(manifestUrl, { cache: "no-store" });
-      if (!response.ok) throw new Error(`GitHub returned ${response.status}.`);
-      const manifest = await response.json();
-      const versionCode = Number(manifest?.versionCode);
-      const versionName = String(manifest?.versionName || "").trim();
-      const apkUrl = externalHttpsUrl(manifest?.apkUrl);
-      const zimaosPackageUrl = externalHttpsUrl(manifest?.zimaosPackageUrl);
-      if (!Number.isInteger(versionCode) || versionCode < 1 || (!apkUrl && !zimaosPackageUrl)) {
-        throw new Error("That release manifest is missing a valid version or download link.");
-      }
-      availableUpdate = { versionCode, versionName, apkUrl, zimaosPackageUrl };
-      updateStatusMessage = versionCode > APP_VERSION_CODE
-        ? `Today ${versionName || `v${versionCode}`} is ready to download.`
-        : `This device is already on Today ${APP_VERSION_NAME}.`;
-      renderUpdateControls();
-      if (!quiet && versionCode > APP_VERSION_CODE) toast("A Today update is ready.");
-    } catch (error) {
-      availableUpdate = null;
-      updateStatusMessage = error.message || "Could not check GitHub for an update.";
-      renderUpdateControls();
-      if (!quiet) toast(updateStatusMessage);
-    } finally {
-      elements.checkUpdatesButton.disabled = false;
-    }
-  }
-
   async function beginSession(payload, mergeLocal = false) {
     payloadToState(payload, true, mergeLocal);
     state.mode = "server";
@@ -3598,14 +3464,6 @@
       updateSettings({ syncConflictPolicy: elements.syncConflictPolicy.value });
     });
     elements.resolveSyncConflictsButton.addEventListener("click", openPendingSyncConflicts);
-    elements.updateManifestUrl.addEventListener("change", saveUpdateManifestUrl);
-    elements.updateManifestUrl.addEventListener("blur", saveUpdateManifestUrl);
-    elements.checkUpdatesButton.addEventListener("click", () => {
-      saveUpdateManifestUrl();
-      checkForUpdates();
-    });
-    elements.downloadAppUpdateButton.addEventListener("click", () => openExternalHttpsUrl(availableUpdate?.apkUrl));
-    elements.downloadServerUpdateButton.addEventListener("click", () => openExternalHttpsUrl(availableUpdate?.zimaosPackageUrl));
     elements.useServerConflictButton.addEventListener("click", () => resolveCurrentSyncConflict("remote"));
     elements.useLocalConflictButton.addEventListener("click", () => resolveCurrentSyncConflict("local"));
     elements.completedToggle.addEventListener("click", () => {
@@ -3792,7 +3650,6 @@
   updateVisualViewport();
   renderTasks();
   restoreSession();
-  if (state.settings.updateManifestUrl) checkForUpdates({ quiet: true });
   registerServiceWorker();
   scheduleDayRollover();
   window.setInterval(() => {

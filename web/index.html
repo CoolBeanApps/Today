@@ -506,18 +506,6 @@
           <p class="setting-copy" id="syncConflictCopy">The newest saved change replaces an older version of the same task.</p>
           <button class="text-button hidden" id="resolveSyncConflictsButton" type="button">Review pending changes</button>
         </div>
-        <div class="setting-group updates-setting">
-          <label class="setting-label">GitHub updates</label>
-          <p class="setting-copy">Paste your public GitHub release manifest once. Today can then check for a newer phone app and server package.</p>
-          <label class="field-label" for="updateManifestUrl">Release manifest URL</label>
-          <input id="updateManifestUrl" type="url" inputmode="url" autocomplete="url" placeholder="https://github.com/OWNER/REPO/releases/latest/download/today-update.json" />
-          <p class="setting-copy" id="updateStatus">No GitHub release manifest is configured.</p>
-          <div class="settings-button-row">
-            <button class="secondary-button" id="checkUpdatesButton" type="button">Check for updates</button>
-            <button class="primary-button compact hidden" id="downloadAppUpdateButton" type="button">Update phone</button>
-            <button class="secondary-button hidden" id="downloadServerUpdateButton" type="button">Get server package</button>
-          </div>
-        </div>
       </div>
     </div>
 

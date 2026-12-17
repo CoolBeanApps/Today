@@ -20,13 +20,12 @@ Today is a private, self-hosted task app for Android and the browser. It is inte
 - CSV backups can be created manually or daily, weekly, or monthly. They stay on the phone in local mode and are also copied to your server when connected. Backups can be exported and compatible CSV task lists, including sub-tasks from Today backups, can be imported.
 - Optional Time Management adds an estimate picker with No estimate plus 15 minutes through 12 hours plus, a slim Today progress bar, a configurable daily work target, and a choice of where each faded estimate appears: under the completion circle, task title, category icon, or nowhere.
 - The same browser client becomes a desktop workspace on a wide screen: categories and a clickable schedule calendar sit on the left, the familiar phone-style task list stays in the center, and sync, Settings, Backups, Recently deleted, and the day plan sit on the right. It uses the exact same account and data as Android.
-- Settings can check an optional HTTPS GitHub release manifest. When an update is available, Android opens the system browser to download the APK and server package. Android still requires its normal user-approved install confirmation, and Zima OS updates remain a deliberate Portainer redeploy so a remote release cannot silently alter your server.
 
 The Android app bundles its interface and saves its local copy on the phone. The server is optional until you want sign-in and syncing between devices.
 
 ## Run it on Zima OS
 
-For the ready-to-install Portainer bundle, use `release/Today-v0.8.1-zimaos-package.zip` and follow its included `README.md`. It includes the image build context and a ready-to-deploy Portainer stack, so there is no database or extra service to set up.
+For a Zima OS/Portainer install, build the image from this repository, tag it `today:0.8.1`, then deploy `zimaos/portainer-stack.yml`. There is no database or extra service to set up.
 
 The app is available at `http://YOUR_SERVER_IP:8094`. Open it in a browser and create the first account, then use that same address and account in Android. For remote private use, enter your Tailscale IP with `:8094`. Keep the port private to your LAN or Tailnet and do not expose it with router port forwarding.
 
@@ -34,7 +33,7 @@ Tasks, accounts, and server-side CSV backups are retained in Docker's `today-dat
 
 ## Android APK
 
-`release/Today-v0.8.1.apk` is an installable APK for direct installation on an Android phone. Android will require permission to install from the app you use to open the file, because it is not coming from Google Play.
+The direct APK is for testing and private installation before the Google Play release. It does not include an in-app update service.
 
 The app supports Android 8.0 and newer, including the Samsung S22 Ultra.
 
@@ -48,38 +47,9 @@ Open `android/` in Android Studio and build the debug APK. The project uses Java
 
 The output is `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-## GitHub update feed
-
-After uploading a release, attach a small `today-update.json` file to that GitHub release and paste its `releases/latest/download/today-update.json` URL into **Settings → GitHub updates**. The app only accepts HTTPS URLs.
-
-```json
-{
-  "versionCode": 12,
-  "versionName": "0.8.1",
-  "apkUrl": "https://github.com/OWNER/REPOSITORY/releases/download/v0.8.1/Today-v0.8.1.apk",
-  "zimaosPackageUrl": "https://github.com/OWNER/REPOSITORY/releases/download/v0.8.1/Today-v0.8.1-zimaos-package.zip"
-}
-```
-
-The phone updater is intentionally one tap plus Android's installer confirmation. It cannot and should not silently install an APK. Use the linked ZimaOS package to rebuild the image and redeploy the included Portainer stack; the `today-data` volume is retained.
-
-The included GitHub Actions workflow builds a tagged release and writes this manifest automatically. Before the first release, run one of the one-time setup scripts below from a computer signed in to the repository owner account. It creates a new signing key locally, saves it directly as the encrypted `TODAY_RELEASE_KEY_BASE64` GitHub Actions secret, and deletes the temporary local key. No private signing password needs to be stored or entered by a person.
-
-```bash
-# Linux
-bash scripts/setup-today-signing-linux.sh
-```
-
-```powershell
-# Windows PowerShell
-powershell -ExecutionPolicy Bypass -File scripts/setup-today-signing-windows.ps1
-```
-
-Both scripts require GitHub CLI (`gh`) and Java's `keytool`; they open browser sign-in only if GitHub CLI is not already authenticated. They refuse to replace an existing signing identity. Do not commit a keystore to the repository. GitHub's release manifest and APK download URL must be publicly reachable by the phone; a private GitHub release needs a separate authenticated or public HTTPS update host.
-
 ## Moving from v0.8.0
 
-v0.8.1 begins a new Android signing identity. Export any phone-only task data first, then uninstall v0.8.0 before installing v0.8.1. Your Today server and its Docker `today-data` volume are not changed or deleted by this APK replacement. Once v0.8.1 is installed, later GitHub releases install as normal updates.
+This direct APK uses a new temporary signing identity. Export any phone-only task data first, then uninstall v0.8.0 before installing v0.8.1. Your Today server and its Docker `today-data` volume are not changed or deleted by this APK replacement. The future Google Play build will use Play App Signing.
 
 ## Security note
 
