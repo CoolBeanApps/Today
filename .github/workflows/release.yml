@@ -19,9 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-      TODAY_KEYSTORE_PASSWORD: ${{ secrets.TODAY_KEYSTORE_PASSWORD }}
-      TODAY_KEY_PASSWORD: ${{ secrets.TODAY_KEY_PASSWORD }}
-      TODAY_KEYSTORE_BASE64: ${{ secrets.TODAY_KEYSTORE_BASE64 }}
+      # This unlock value is intentionally not a secret. The signing key itself
+      # is stored only as an encrypted GitHub Actions secret.
+      TODAY_KEYSTORE_PASSWORD: android
+      TODAY_KEY_PASSWORD: android
+      TODAY_KEYSTORE_BASE64: ${{ secrets.TODAY_RELEASE_KEY_BASE64 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -34,11 +36,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Restore the private Android signing key
+      - name: Restore the GitHub-managed Android signing key
         run: |
           test -n "$TODAY_KEYSTORE_BASE64"
-          test -n "$TODAY_KEYSTORE_PASSWORD"
-          test -n "$TODAY_KEY_PASSWORD"
           KEYSTORE_PATH="$RUNNER_TEMP/today-release.p12"
           printf '%s' "$TODAY_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           printf 'TODAY_KEYSTORE_PATH=%s\n' "$KEYSTORE_PATH" >> "$GITHUB_ENV"
