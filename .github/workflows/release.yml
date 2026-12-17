@@ -12,7 +12,6 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      TODAY_KEYSTORE_PATH: ${{ runner.temp }}/today-release.p12
       TODAY_KEYSTORE_PASSWORD: ${{ secrets.TODAY_KEYSTORE_PASSWORD }}
       TODAY_KEY_PASSWORD: ${{ secrets.TODAY_KEY_PASSWORD }}
       TODAY_KEYSTORE_BASE64: ${{ secrets.TODAY_KEYSTORE_BASE64 }}
@@ -33,7 +32,9 @@ jobs:
           test -n "$TODAY_KEYSTORE_BASE64"
           test -n "$TODAY_KEYSTORE_PASSWORD"
           test -n "$TODAY_KEY_PASSWORD"
-          printf '%s' "$TODAY_KEYSTORE_BASE64" | base64 --decode > "$TODAY_KEYSTORE_PATH"
+          KEYSTORE_PATH="$RUNNER_TEMP/today-release.p12"
+          printf '%s' "$TODAY_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          printf 'TODAY_KEYSTORE_PATH=%s\n' "$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
       - name: Test the server
         run: npm test
