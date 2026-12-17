@@ -63,7 +63,19 @@ After uploading a release, attach a small `today-update.json` file to that GitHu
 
 The phone updater is intentionally one tap plus Android's installer confirmation. It cannot and should not silently install an APK. Use the linked ZimaOS package to rebuild the image and redeploy the included Portainer stack; the `today-data` volume is retained.
 
-The included GitHub Actions workflow builds a tagged release and writes this manifest automatically. The one-time **Bootstrap Today signing key** workflow creates a signing identity and stores its PKCS#12 file as the encrypted `TODAY_RELEASE_KEY_BASE64` Actions secret. No private signing password needs to be stored or entered by a person. Do not commit a keystore to the repository. GitHub's release manifest and APK download URL must be publicly reachable by the phone; a private GitHub release needs a separate authenticated or public HTTPS update host.
+The included GitHub Actions workflow builds a tagged release and writes this manifest automatically. Before the first release, run one of the one-time setup scripts below from a computer signed in to the repository owner account. It creates a new signing key locally, saves it directly as the encrypted `TODAY_RELEASE_KEY_BASE64` GitHub Actions secret, and deletes the temporary local key. No private signing password needs to be stored or entered by a person.
+
+```bash
+# Linux
+bash scripts/setup-today-signing-linux.sh
+```
+
+```powershell
+# Windows PowerShell
+powershell -ExecutionPolicy Bypass -File scripts/setup-today-signing-windows.ps1
+```
+
+Both scripts require GitHub CLI (`gh`) and Java's `keytool`; they open browser sign-in only if GitHub CLI is not already authenticated. They refuse to replace an existing signing identity. Do not commit a keystore to the repository. GitHub's release manifest and APK download URL must be publicly reachable by the phone; a private GitHub release needs a separate authenticated or public HTTPS update host.
 
 ## Moving from v0.8.0
 
